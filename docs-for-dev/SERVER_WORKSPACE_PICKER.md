@@ -1,37 +1,15 @@
-# Choose a server folder as a workspace
+# 选择服务器文件夹作为工作区
 
-The server folder picker is available in single-user mode and to administrators.
-Administrators with a private account root may only choose directories in their
-own permitted storage. Other users can create named workspaces with automatic
-storage and manage their own content without seeing server paths.
+单用户模式下的用户和管理员可以使用服务器文件夹选择器。拥有私有账号数据根目录的管理员只能选择自己有权访问的存储范围内的目录。其他用户可以新建具名工作区，由系统自动分配存储位置；他们可以管理自己的内容，但不会看到服务器路径。
 
-In a new conversation, open the workspace menu next to the composer and choose
-**Choose a server folder**. Open folders until the desired project is displayed,
-then choose **Select this folder**. New registrations use the folder name;
-existing registrations retain their names and settings. Selecting an archived
-registration restores it. Conversations with messages keep their existing binding.
+开始新对话时，打开输入框旁的工作区菜单，点击**选择服务器文件夹**。逐级打开目录，进入所需的项目文件夹，然后点击**选择此文件夹**。新登记的工作区使用文件夹名称；已登记的工作区保留原名称和设置。选择已归档的工作区会恢复它。已有消息的对话保持原有绑定。
 
-The same picker is available in **Settings → Workspaces → New workspace**,
-where it fills the existing-folder path and a default workspace name.
-Browsing folders is read-only. Registration continues to use the existing
-workspace validation and output-directory initialization.
+**设置 → 工作区 → 新建工作区**也提供同一个选择器，会自动填入已有文件夹的路径和默认工作区名称。浏览文件夹是只读操作。登记仍沿用现有的工作区校验和输出目录初始化流程。
 
-## Deployment
+## 部署
 
-The picker browses the filesystem of the backend, rather than the computer
-running the browser. In Docker, project folders must be bind-mounted first.
-For example, mount `/srv/projects` at `/srv/projects` inside the container and
-set `DEEPTUTOR_WORKSPACE_BROWSER_ROOTS=/srv/projects`.
+选择器浏览的是后端的文件系统，而不是运行浏览器的电脑。在 Docker 中，必须先绑定挂载项目文件夹。例如，将 `/srv/projects` 挂载到容器内的 `/srv/projects`，然后设置 `DEEPTUTOR_WORKSPACE_BROWSER_ROOTS=/srv/projects`。
 
-Multiple roots are separated by the backend platform's path separator (`:` on
-Linux/macOS, `;` on Windows). Without this setting, the picker uses the roots
-already provided by the content-workspace policy. Configured roots are also
-checked against that policy for the requesting user; this setting does not
-grant a non-admin access to additional folders. Admins remain confined to the
-picker's configured browsing roots as well.
+多个根目录用后端所在平台的路径分隔符隔开（Linux 和 macOS 使用 `:`，Windows 使用 `;`）。不设置时，选择器使用内容工作区策略已有的根目录。配置的根目录也会按照该策略校验请求用户的访问权限；此设置不会给非管理员开放额外文件夹。管理员的浏览范围也不能超出为选择器配置的根目录。
 
-The picker shows accessible non-hidden subdirectories and omits symlinks that
-resolve outside the current root. Each directory scan is bounded to 10,000
-entries and returns at most 500 folders. Filtering applies to the displayed
-directory, not recursively to the whole project tree. The API is
-`GET /api/settings/workspace/folders?path=...` and inherits settings authentication.
+选择器仅显示可访问的非隐藏子目录，并略过指向当前根目录之外的符号链接。每次扫描一个目录时最多检查 10,000 个条目，最多返回 500 个文件夹。筛选只作用于当前显示的目录，不会递归搜索整个项目目录树。API 为 `GET /api/settings/workspace/folders?path=...`，沿用设置接口的身份验证。

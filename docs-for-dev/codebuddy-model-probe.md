@@ -1,45 +1,25 @@
-# CodeBuddy model availability probe
+# CodeBuddy 模型可用性探测
 
-The CodeBuddy product config cached in `~/.codebuddy/local_storage/` is a
-**product** catalog. It lists models the product knows about, not the ones the
-signed-in account can call. Choosing a model that is not provisioned for the
-account fails at request time with `11102 service info not found`.
+`~/.codebuddy/local_storage/` 中缓存的 CodeBuddy 产品配置是**产品**目录。它列出的是产品已知的模型，而不是当前登录账号可以调用的模型。选择未向该账号开放的模型时，请求会失败并返回 `11102 service info not found`。
 
-`deeptutor/services/llm/provider_core/codebuddy_model_probe.py` filters that
-list before it reaches the Settings model dropdown:
+`deeptutor/services/llm/provider_core/codebuddy_model_probe.py` 会先过滤该列表，再将其提供给设置页的模型下拉菜单：
 
-1. `fetch_codebuddy_models()` reads the cached product config as before.
-2. Each candidate gets one minimal streaming completion (`max_tokens: 1`) under
-   the shared CodeBuddy OAuth session. Requests are bounded by concurrency 6,
-   a 6 s per-request timeout and a 20 s total budget.
-3. Only models that answer are returned. `11102` means the account cannot call
-   the model, so it is hidden. `11150` means a reasoning model rejected the bare
-   request, so it is retried once with `reasoning_effort: "medium"` instead of
-   being hidden.
-4. Results are memoised per account for 6 hours; a repeat sync makes no network
-   calls.
+1. `fetch_codebuddy_models()` 仍按原有方式读取缓存的产品配置。
+2. 使用共享的 CodeBuddy OAuth 会话，向每个候选模型发送一次最小化的流式补全请求（`max_tokens: 1`）。并发上限为 6，单次请求超时为 6 秒，总时限为 20 秒。
+3. 只返回成功响应的模型。`11102` 表示该账号无法调用相应模型，因此将其隐藏。`11150` 表示推理模型拒绝了未指定推理强度的请求，此时会携带 `reasoning_effort: "medium"` 重试一次，而不是直接隐藏该模型。
+4. 结果按账号缓存 6 小时；在此期间再次同步不会发起网络请求。
 
-## Failure policy
+## 失败处理策略
 
-An outage, an expired token, a rate limit or a 5xx is **not** evidence that a
-model is missing. Those probes are inconclusive and the caller keeps the
-catalog unchanged, so an offline launch never empties the model list. If every
-probe is inconclusive, `available_codebuddy_models()` returns `None` and
-`fetch_codebuddy_models()` falls back to the unfiltered cache.
+服务中断、令牌过期、触发限流或收到 5xx **不能**证明模型不可用。遇到这些情况，探测无法得出结论，调用方会保留原有目录，因此离线启动不会清空模型列表。如果所有探测都无法得出结论，`available_codebuddy_models()` 会返回 `None`，`fetch_codebuddy_models()` 则回退到未经筛选的缓存。
 
-Set `DEEPTUTOR_CODEBUDDY_PROBE_MODELS=0` to disable probing (the previous
-behaviour). No Agent SDK and no `codebuddy` CLI subprocess are needed; the
-probe uses `httpx`, already a project dependency.
+设置 `DEEPTUTOR_CODEBUDDY_PROBE_MODELS=0` 可禁用探测，恢复原有行为。此探测不需要 Agent SDK，也不需要启动 `codebuddy` CLI 子进程，而是使用项目已有的依赖 `httpx`。
 
-## Evidence
+## 实测结果
 
-Measured on a macOS desktop build against an education-edition account with
-43 cached candidates: 27 answered `200`, 15 returned `11102`, 1 returned
-`11134` (temporarily unavailable). The Settings endpoint returned exactly the
-27 usable models, with no `11102` entries. Cold start added ~5 s on the first
-launch and 0 s on cached launches.
+用 macOS 桌面版和一个教育版账号进行测试。缓存中有 43 个候选模型：27 个返回 `200`，15 个返回 `11102`，1 个返回 `11134`（暂时不可用）。设置接口只返回了这 27 个可用模型，没有任何返回 `11102` 的条目。首次冷启动增加约 5 秒，之后使用缓存启动没有额外耗时。
 
-Run the unit tests with:
+运行单元测试：
 
 ```bash
 pytest tests/services/llm/test_codebuddy_model_probe.py -q

@@ -1,12 +1,11 @@
-# Developing DeepTutor
+# 开发 DeepTutor
 
-[Handbook](README.md) · [Architecture](ARCHITECTURE.md) · [Testing](TESTING.md)
+[手册](README.md) · [架构](ARCHITECTURE.md) · [测试](TESTING.md)
 
-## Prepare a source environment
+## 准备源码开发环境
 
-Follow [Agent setup](AGENT_SETUP.md) for Python 3.11–3.14, Node.js 22 LTS,
-provider configuration and readiness. A source checkout exposes all modules;
-install its external dependencies before the editable core:
+按照[智能体设置](AGENT_SETUP.md)准备 Python 3.11–3.14 和 Node.js 22 LTS、配置提供方并检查就绪状态。
+从源码检出时，所有模块都可用。请先安装外部依赖，再以可编辑模式安装核心包：
 
 ```bash
 python -m pip install -r requirements/full.txt
@@ -17,23 +16,18 @@ npm ci
 cd ..
 ```
 
-Use `scripts/install_extras.py` for optional source dependencies. Installing
-feature wheels over an editable checkout can obscure source ownership; use a
-separate environment for [wheel lifecycle testing](MODULES.md#validation).
-System executables such as FFmpeg and LaTeX remain separate prerequisites for
-the features that need them.
+使用 `scripts/install_extras.py` 安装源码版的可选依赖。在已按可编辑模式安装的源码环境中再安装功能模块的
+Wheel 包，可能导致难以判断实际使用的是哪份源码；请在独立环境中[测试 Wheel 包的生命周期](MODULES.md#validation)。
+FFmpeg、LaTeX 等系统可执行文件仍需单独安装，仅使用相应功能时才需要。
 
-Inspect `git status`, the active branch and remotes before updating. Develop
-against `dev`; follow [contribution policy](../CONTRIBUTING.md) for PR targets.
-Reuse an appropriate task checkout or use a separate worktree when concurrent
-work needs isolation. Preserve unrelated edits. Keep runtime data and test
-outputs out of Git.
+更新代码前，先查看 `git status`、当前分支和远程仓库。基于 `dev` 开发；PR 的目标分支请遵循
+[贡献规范](../CONTRIBUTING.md)。尽量复用适合当前任务的检出目录；并行工作需要隔离时，使用独立的工作树。
+保留与当前任务无关的改动，不要将运行时数据或测试产物纳入 Git。
 
-## Use a dedicated runtime home
+## 使用独立的运行时主目录
 
-`DEEPTUTOR_HOME` is the directory that owns `data/`, not `data/` itself. Pick
-an explicit, private development home and use it for every command. For
-example, in a fresh shell:
+`DEEPTUTOR_HOME` 指向包含 `data/` 的目录，而不是 `data/` 本身。显式指定仅供开发使用的私有主目录，
+并让每条命令都使用它。例如，在新开的终端中：
 
 ```bash
 export DEEPTUTOR_HOME="$HOME/.local/share/deeptutor-dev"
@@ -42,15 +36,13 @@ deeptutor config show
 deeptutor module list
 ```
 
-Do not point fixtures at an existing learner's runtime. A Content Workspace
-is a separate storage and authorization scope; see [workspaces](workspaces.md).
-The application does not automatically load the project's `.env` file.
+不要让测试使用现有学习者的运行时环境。内容工作区有独立的存储和授权范围，详见[工作区](workspaces.md)。
+应用不会自动加载项目的 `.env` 文件。
 
-## Run and inspect
+## 启动与检查
 
-For the combined launcher, use `deeptutor start` and read the actual URLs in
-its output. For separate development processes, run the API and frontend in
-two terminals with the same chosen runtime home:
+若要一起启动前后端，请使用 `deeptutor start`，并以输出中显示的实际 URL 为准。
+若要启动独立的开发进程，请在两个终端中分别运行 API 和前端，并使用同一个运行时主目录：
 
 ```bash
 # Terminal 1: API, with reload
@@ -62,39 +54,30 @@ deeptutor serve --host 127.0.0.1 --port 8001 --reload
 DEEPTUTOR_API_BASE_URL=http://127.0.0.1:8001 npm run dev
 ```
 
-Choose free ports; do not stop unrelated services. Confirm browser requests
-reach the intended API through the frontend proxy. A listening frontend alone
-does not establish provider, module or turn readiness. Use
-`deeptutor doctor --format json` and the original user operation to verify.
+选择空闲端口，不要停止无关服务。确认浏览器请求能通过前端代理到达预期的 API。
+仅凭前端已监听端口，不能确认提供方、模块或轮次执行已经就绪。
+请通过 `deeptutor doctor --format json` 和用户原先的操作进行验证。
 
-## Make a change at its owner
+## 在职责归属处修改
 
-1. Reproduce the behavior with a minimal synthetic fixture. Identify whether
-   the owner is the adapter, shared runtime, capability, tool, feature store,
-   provider, or frontend projection.
-2. Read the nearest implementation and its tests. For API changes, follow
-   request validation through authentication, account/workspace resolution,
-   persistence, events and UI consumption.
-3. Change that owner rather than adding a second runtime, path resolver,
-   provider client or storage abstraction. Shared protocols stay import-light.
-4. Update module declarations, request contracts, prompts and locale strings
-   when affected. Regenerate derived files with their owning scripts.
-5. Run [checks appropriate to the change](TESTING.md), reproduce the original
-   action, and explain any validation limits in the PR.
+1. 用最小的合成测试数据复现问题。判断问题归属于适配器、共享运行时、能力、工具、功能状态存储、
+   提供方，还是前端的状态呈现。
+2. 阅读最相关的实现及其测试。修改 API 时，沿请求处理链路检查请求校验、身份认证、账号及工作区解析、
+   持久化、事件，以及界面如何使用这些数据和事件。
+3. 在负责该行为的组件中修改，而不是另建运行时、路径解析器、提供方客户端或存储抽象层。
+   共享协议应尽量减少导入依赖。
+4. 如有影响，更新模块声明、请求契约、提示词和本地化字符串。用负责生成相应文件的脚本重新生成派生文件。
+5. 运行[适合本次改动的检查](TESTING.md)，重做用户原先的操作，并在 PR 中说明验证的局限。
 
-Use explicit argument lists and `shell=False` for subprocesses; retain process
-tree cleanup on cancellation. Resolve storage through the existing account
-and workspace context rather than constructing a global data path. Never
-return credentials or private provider-replay metadata to browser responses.
+启动子进程时，显式传递参数列表并使用 `shell=False`；取消时仍须清理整个进程树。
+通过现有的账号和工作区上下文解析存储路径，不要自行构造全局数据路径。
+切勿在返回给浏览器的响应中包含凭据或用于重放提供方会话的私有元数据。
 
-## Generated files and documentation
+## 生成文件与文档
 
-The repository intentionally tracks generated API contracts, requirement
-files and dependency locks. Update their generators or authoritative inputs,
-then regenerate. `web/.next*`, installed dependencies, bytecode, logs and
-manual acceptance artifacts stay untracked.
+仓库有意将生成的 API 契约、依赖清单和依赖锁文件纳入版本控制。请先更新生成器或权威输入，
+再重新生成。`web/.next*`、已安装的依赖、字节码、日志和手动验收产物不纳入版本控制。
 
-Update the relevant handbook topic and README links when a public behavior
-changes. Put reusable executable examples under this handbook's
-[`examples/`](examples/learning_echo/README.md). Keep command examples usable
-from the repository root and avoid personal machine paths.
+面向用户的行为发生变化时，更新手册中对应的主题和 README 链接。
+可复用且可执行的示例放在本手册的 [`examples/`](examples/learning_echo/README.md) 下。
+确保命令示例可以从仓库根目录运行，并避免使用个人机器上的路径。

@@ -1,30 +1,30 @@
-# Video learning in Immersive Reading
+# 沉浸式阅读中的视频学习
 
-[Handbook](README.md) · [Related guide](READING_EXTENSIONS.md)
+[开发手册](README.md) · [相关指南](READING_EXTENSIONS.md)
 
-Open **Reading** under Learning, add a YouTube or Bilibili URL to a collection, and study it beside the tutor. Videos use the same reading material, transcript, annotations and conversation stores as documents. The media stage supports transcript search and follow, timestamp citations, fullscreen viewing and the current/next caption lines. Missing captions or unsupported playback are shown explicitly; a tutor must not claim to have watched footage from transcript text alone.
+在「学习」下打开**阅读**，将 YouTube 或哔哩哔哩链接添加到资料集合，即可在同一界面观看视频并与导师交流。视频与文档共用资料、字幕文本、批注和对话的存储机制。播放区支持搜索字幕文本、让文本随播放进度滚动、引用时间戳和全屏观看，并显示当前和下一行字幕。缺少字幕或不支持播放时，界面会明确提示；导师不能仅凭字幕文本就声称看过视频画面。
 
-New timestamped notes are Reading annotations. Their location is captured when the editor opens, so playback moving while you write does not move the note. Failed saves keep the draft for retry; an older save finishing does not erase newer text.
+新建的时间戳笔记属于阅读批注。打开编辑器时就会记下笔记所对应的播放位置，因此编辑期间继续播放也不会改变笔记的位置。保存失败时保留草稿，供用户重试；较早发起的保存操作即使稍后完成，也不会清除较新的文本。
 
-## Existing Watching conversations
+## 已有的独立视频学习对话
 
-Standalone Watching is retired. Existing `/watching/{sessionId}` and `/learning/watching/{sessionId}` links open a compatibility route that explicitly migrates the conversation into Reading. The conversation ID and messages stay the same. Legacy video JSON remains a provider/cache record; existing **Video Learning** notebook records remain readable and are not rewritten. Compatible transcripts, notes and saved positions are copied into Reading idempotently, and an existing Reading position wins over an older imported position.
+独立的 Watching 功能已停用。已有的 `/watching/{sessionId}` 和 `/learning/watching/{sessionId}` 链接会打开兼容路由，明确将对话迁移到阅读。对话 ID 和消息保持不变。旧版视频 JSON 仍用作提供方或缓存记录；收藏夹中已有的**视频学习**记录仍可读取，不会被重写。兼容的字幕文本、笔记和保存的播放位置会以幂等方式复制到阅读；阅读中已有的播放位置优先于较早的导入位置。
 
-Session listing and inspection do not create materials. Migration happens when the learner opens the legacy conversation or continues a legacy turn. If the legacy video cache is missing, its conversation remains available as ordinary chat with the unavailable-video state recorded; another video is never silently substituted. Other migration failures preserve the original preferences and offer retry.
+列出或查看会话信息不会创建学习资料。只有当学习者打开旧版对话或继续旧版轮次时，才会触发迁移。如果旧版视频缓存已丢失，对话仍可作为普通聊天使用，并记录视频不可用状态；系统绝不会在没有提示的情况下换成其他视频。其他迁移失败时会保留原有偏好，并允许重试。
 
-## Configure Invidious
+## 配置 Invidious
 
-In administrator settings, open video-learning settings, enter the instance's backend API origin and public origin, test the connection, and select Invidious as the default provider. Reading's YouTube-caption loader uses that configured provider. Bilibili remains independent. An unavailable caption service does not make a natively playable video unusable, but the missing transcript is visible and the tutor's evidence remains limited.
+在管理员设置中打开视频学习设置，填写实例的后端 API 源地址和公开源地址，测试连接，然后将 Invidious 设为默认提供方。阅读功能会通过配置的提供方加载 YouTube 字幕。哔哩哔哩不受此配置影响。字幕服务不可用时，原本可直接播放的视频仍能观看，但界面会显示字幕文本缺失，导师也只能依据有限的信息回答。
 
-`invidious.api_base_url` must be reachable by the backend; `invidious.public_base_url` must be reachable by the browser. Private HTTP origins can use loopback, LAN or overlay addresses under the existing configured-instance policy. Public instances require HTTPS. Keep settings in `video_learning.json`; project `.env` files are ignored.
+后端必须能访问 `invidious.api_base_url`，浏览器必须能访问 `invidious.public_base_url`。根据现有的实例配置策略，私有 HTTP 源可以使用回环、局域网或覆盖网络地址；公开实例必须使用 HTTPS。设置保存在 `video_learning.json` 中；项目的 `.env` 文件不会被读取。
 
-Use **Browse Invidious** in the add-material dialog to search or select from an account's subscriptions and playlists. Account tokens remain owner-private. Older tokens without `GET:feed`, `GET:playlists` and `GET:playlists/*` require reconnection; no subscription or playlist mutations are requested. DeepTutor never asks for the Invidious password. Authorization occurs on the configured instance, and callback feedback returns to Reading without placing a token in the redirect target. Disconnect failure preserves the token for retry.
+在添加资料的弹窗中点击**浏览 Invidious**，即可搜索或从账号的订阅和播放列表中选择内容。账号令牌仅其所有者可访问。缺少 `GET:feed`、`GET:playlists` 和 `GET:playlists/*` 权限的旧令牌需要重新连接；DeepTutor 不会请求修改订阅或播放列表，也不会询问 Invidious 密码。授权在配置的实例上完成，回调结果会返回阅读页面，重定向目标中不会带有令牌。断开连接失败时会保留令牌，供用户重试。
 
-## Verification and recovery
+## 验证与恢复
 
-Check playback, seeking, transcript search/follow, timestamp citations, and note save/edit/retry. Reopen a migrated conversation and confirm that its message history and source identity remain unchanged. Also check missing captions, an unavailable provider, narrow screens and owner access boundaries. Preserve the existing data directory and owner identity during deployment or rollback; do not overwrite newer user data with a backup merely to undo a frontend change.
+检查视频播放、跳转进度、字幕搜索和跟随播放、时间戳引用，以及笔记的保存、编辑和重试。重新打开迁移后的对话，确认消息历史和资料来源标识未变。还应检查字幕缺失、提供方不可用、窄屏显示和所有者访问权限边界。部署或回滚时应保留现有数据目录和所有者标识；不要仅为撤销前端改动而用备份覆盖较新的用户数据。
 
-## Implementation and verification
+## 实现与验证
 
 - [deeptutor/reading/](../deeptutor/reading/)
 - [web/components/reading/](../web/components/reading/)

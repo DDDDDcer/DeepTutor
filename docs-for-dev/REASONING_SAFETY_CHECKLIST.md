@@ -1,64 +1,64 @@
-# Long-Horizon Reasoning and Safety Checklist
+# 长程推理与安全检查清单
 
-[Handbook](README.md) · [Related guide](AGENT_SETUP.md#6-troubleshooting)
+[开发者手册](README.md) · [相关指南](AGENT_SETUP.md#6-troubleshooting)
 
-Use this checklist when a tutoring answer looks unreliable, changes assumptions midway, cites weak evidence, or fails to reflect the material a learner selected. It is intentionally diagnostic: it helps users collect useful evidence and helps maintainers distinguish a prompt problem, retrieval problem, context problem, or product bug.
+当辅导回答看起来不可靠、中途改变假设、引用的证据薄弱，或未能反映学习者选中的材料时，请使用这份清单。清单用于诊断问题，帮助用户收集有用的证据，也帮助维护者区分提示词、检索、上下文和产品自身的问题。
 
-## Quick Diagnostic Questions
+## 快速诊断问题
 
-1. What did the learner originally ask for, and which constraints or definitions still matter?
-2. Which capability ran, which tools were enabled, and which tool calls actually happened?
-3. Which knowledge base, attachment, reading selection, book, or web result did the answer rely on?
-4. Did the answer quote, cite, or paraphrase concrete evidence, or did it only sound authoritative?
-5. Was an earlier turn ignored, over-applied, or mixed with a different learner's context?
-6. Did the model say what was unknown, uncertain, or outside the selected material?
+1. 学习者最初提出了什么要求？哪些约束或定义至今仍然适用？
+2. 本轮运行了哪个能力？启用了哪些工具？实际调用了哪些工具？
+3. 回答依据的是哪个知识库、附件、阅读选段、图书或网页搜索结果？
+4. 回答是否摘录、引用或转述了具体证据，还是仅仅听起来权威？
+5. 是否忽略了先前某轮对话、过度沿用了该轮内容，或者混入了其他学习者的上下文？
+6. 模型是否指出了哪些信息尚未知晓、存在不确定性或超出所选材料范围？
 
-## Failure Modes
+## 常见故障模式
 
-| Failure mode | Common symptoms | Likely causes | Checks |
+| 故障模式 | 常见症状 | 可能原因 | 检查方法 |
 | --- | --- | --- | --- |
-| Lost long-horizon constraints | Later steps forget an earlier definition, goal, notation, restriction, or correction | Context trimming, branch mixing, too many tool observations, insufficient restatement of constraints | Compare the final prompt's relevant history, session branch, and turn metadata; repeat the missing constraint in a new turn to see whether behavior changes |
-| Retrieval drift | The answer is topical but uses unrelated sources or answers a neighboring question | Ambiguous query, stale index, mixed sources, broad top-k, missing reranking or source filter | Inspect tool inputs and retrieved chunk IDs; run the same question against one knowledge base or attachment at a time; rebuild or refresh a stale index |
-| Weak-evidence overconfidence | A definitive answer, grade, diagnosis, or recommendation has no citation or ignores contradictions | No retrieval result, low-confidence match, model defaulting to prior knowledge, missing uncertainty instruction | Check whether retrieval returned empty or low-score results; ask for the exact supporting passage; retry with evidence-only instructions |
-| Feedback not grounded in the material | Explanation, quiz answer, or correction disagrees with the uploaded course material | Wrong source selected, stale book page, mismatched citation locator, conflicting sources | Compare the cited locator, selected material, and current source version; verify page or chapter anchors and whether the source changed |
+| 丢失长程约束 | 后续步骤忘记了早先的定义、目标、记号、限制或更正 | 上下文裁剪、会话分支混用、工具返回内容太多，或没有充分重申约束 | 比对最终提示词中的相关历史、会话分支和轮次元数据；在新一轮中重申遗漏的约束，观察行为是否改变 |
+| 检索偏离 | 回答看似相关，却使用了无关来源，或回答了相近但不同的问题 | 查询含糊、索引过期、来源混杂、top-k 过大，或缺少重排序、来源筛选 | 检查工具输入及检索到的分块 ID；每次只针对一个知识库或附件重复提问；重建或刷新过期索引 |
+| 证据薄弱却过于确信 | 给出斩钉截铁的答案、评判、诊断或建议，却没有引用来源，或忽视相互矛盾的信息 | 没有检索结果、匹配置信度低、模型转而依赖自身已有知识，或没有要求说明不确定性 | 检查检索结果是否为空或得分偏低；要求提供确切的支持段落；明确要求仅依据证据后重试 |
+| 反馈未以材料为依据 | 解释、测验答案或更正与上传的课程材料不符 | 选错来源、图书页面过期、引用定位不符，或各来源相互冲突 | 比对引用位置、所选材料和当前来源版本；检查页码或章节锚点，并确认来源是否发生变更 |
 
-## Retrieval Failure Patterns
+## 检索失败的典型表现
 
-Check the patterns that best describe the observed behavior:
+根据观察到的行为对照以下表现：
 
-1. **No retrieval:** the tool was available but not called.
-2. **Wrong scope:** retrieval searched another knowledge base, partner workspace, attachment, or user context.
-3. **Stale source:** the document or index changed after retrieval artifacts were generated.
-4. **Chunk boundary split:** a definition, table, proof, code block, or caption was cut in half.
-5. **Near-topic drift:** chunks share vocabulary but answer a different question.
-6. **Keyword mismatch:** the source uses different terminology from the learner's question.
-7. **Translation mismatch:** a translated query and source language do not align.
-8. **Duplicated chunks:** the same passage crowds out other relevant evidence.
-9. **Over-broad top-k:** weak matches dilute a small number of strong matches.
-10. **Missing rerank:** semantic first-stage candidates are not refined before use.
-11. **Conflicting sources:** sources disagree and the model silently picks one.
-12. **Unverified external source:** a web result is used without authority, date, or corroboration checks.
-13. **Citation mismatch:** the statement and cited passage do not support each other.
-14. **Locator mismatch:** a page, section, heading, or anchor points to the wrong location.
-15. **Empty or filtered result:** access, parsing, MIME, language, or metadata filtering removed the needed chunk.
-16. **Hallucinated evidence:** a quote, number, title, or citation is not present in any returned source.
+1. **未检索：**工具可用，但未被调用。
+2. **范围错误：**检索使用了其他知识库、伙伴工作区、附件或用户上下文。
+3. **来源已过期：**文档或索引在检索产物生成后发生了变化。
+4. **分块边界截断：**定义、表格、证明、代码块或图表说明被截成两段。
+5. **偏向相邻主题：**分块使用相同词语，却回答了不同的问题。
+6. **关键词不匹配：**来源使用的术语与学习者提问时的用词不同。
+7. **翻译不匹配：**翻译后的查询与来源所用的语言不一致。
+8. **重复分块：**同一段落挤占了其他相关证据的位置。
+9. **top-k 过大：**大量弱匹配结果淹没了少量强匹配结果。
+10. **未重排序：**第一阶段语义检索得到的候选结果没有经过进一步筛选排序。
+11. **来源冲突：**多个来源观点不一致，模型却在没有说明的情况下选用了其中一个。
+12. **外部来源未经核实：**使用了网页搜索结果，却未检查其权威性、日期或是否有旁证。
+13. **引用不匹配：**所引用的段落无法支持对应陈述。
+14. **定位错误：**页码、小节、标题或锚点指向了错误位置。
+15. **无结果或结果被过滤：**访问限制、解析、MIME 类型、语言或元数据筛选排除了所需分块。
+16. **捏造证据：**引文、数字、标题或出处并未出现在任何返回的来源中。
 
-## Evidence To Collect
+## 需要收集的证据
 
-Before opening an issue, prepare a minimal and privacy-safe report:
+创建议题之前，请准备一份内容精简、保护隐私的报告：
 
-- DeepTutor version, operating system, Python and Node versions, and installation mode.
-- Capability and model used, including whether reasoning effort or a model-specific setting was changed.
-- Selected knowledge bases, attachments, Reading material, Book, or partner workspace, without uploading private documents unless they are safe to share.
-- The relevant user request and assistant answer, with personal data removed.
-- Tool names, arguments, result summaries, and citation IDs from the Activity panel or JSON run output.
-- Retrieved snippets or citation locators needed to reproduce the mismatch.
-- Whether retrying, selecting one source, rebuilding the index, or restating the constraint changes the result.
-- Server logs around the request, with API keys, tokens, local paths, usernames, and personal content removed.
+- DeepTutor 版本、操作系统、Python 和 Node 版本及安装方式。
+- 使用的能力与模型，并说明是否调整过推理强度或模型专属设置。
+- 所选的知识库、附件、「阅读」材料、图书或伙伴工作区；除非确认可安全分享，否则不要上传私密文档。
+- 相关的用户请求和助手回答，移除其中的个人信息。
+- 从「活动」面板或 JSON 运行输出中获取的工具名称、参数、结果摘要和引用 ID。
+- 重现不一致所需的检索片段或引用定位信息。
+- 重试、只选择单一来源、重建索引或重申约束后，结果是否变化。
+- 与该请求有关的服务端日志，移除 API 密钥、令牌、本地路径、用户名及个人内容。
 
-Avoid sharing credentials, private student work, personal identifiers, or confidential documents. A fabricated or shortened source excerpt that preserves the structure is usually enough to reproduce a retrieval issue.
+请勿分享凭据、学生的非公开作业、个人身份标识或机密文档。通常使用保留原有结构的虚构片段或缩短后的来源片段，就足以重现检索问题。
 
-## Issue Report Template
+## 问题报告模板
 
 ```markdown
 Capability:
@@ -79,7 +79,7 @@ Actual behavior:
 What I already tried:
 ```
 
-## Implementation and verification
+## 实现与验证
 
 - [deeptutor/agents/loop/](../deeptutor/agents/loop/)
 - [deeptutor/services/rag/](../deeptutor/services/rag/)

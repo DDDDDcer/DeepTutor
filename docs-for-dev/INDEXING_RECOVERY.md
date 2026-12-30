@@ -1,54 +1,36 @@
-# Long-document indexing and recovery
+# 长文档索引与恢复
 
-[Handbook](README.md) · [Related guide](EVENTS_AND_PROGRESS.md)
+[手册](README.md) · [相关指南](EVENTS_AND_PROGRESS.md)
 
-Each knowledge base records its latest indexing run in `.indexing-run.json`.
-The Files/detail view exposes **Indexing recovery details**, including individual
-source outcomes, current phase and phase-local counts, elapsed runtime, time
-since output/activity, and time since measurable progress. A phase reaching its
-last batch is not proof that the whole index is ready. Unknown work remains
-unknown after interruption; it is never counted as a successful document.
+每个知识库都在 `.indexing-run.json` 中记录最近一次索引运行。文件或详情视图提供**索引恢复详情**，包括各来源的处理结果、
+当前阶段及该阶段的计数、已运行时长、距上次输出或活动的时间，以及距上次可量化进展的时间。
+某个阶段到了最后一批，并不代表整个索引已就绪。中断后，原本未知的处理结果仍标记为未知，绝不会算作处理成功的文档。
 
-`GET /api/knowledge-bases/{id}/indexing-readiness` performs a lightweight parser,
-format and embedding-configuration check without downloading models or sending
-a provider request. Readiness does not guarantee later downloads, available RAM
-or GPU memory, nor a provider's runtime response. Runtime failures retain their
-bounded, credential-redacted reasons in the durable run.
+`GET /api/knowledge-bases/{id}/indexing-readiness` 对解析器、文件格式和嵌入配置进行轻量检查，
+不会下载模型或向提供方发出请求。通过就绪检查，不代表后续下载一定成功、内存或显存一定充足，
+也不代表提供方在实际运行时一定能正常响应。运行时失败的原因会经过长度限制和凭据脱敏，再保存到持久化运行记录中。
 
-Retry uses the existing content-addressed parser cache: source bytes and parser
-signature must match, and usable text or blocks must still exist. MinerU cloud
-PDF slices reuse only validated checkpoints. Changing embeddings can reuse
-parsing, but builds a separate index version for the new embedding signature.
-Interrupted stages without a usable checkpoint restart; the journal itself is
-not a second cache and does not fabricate partial embeddings.
+重试会使用现有的内容寻址解析缓存：来源文件的原始字节和解析器签名必须一致，并且仍有可用的文本或内容块。
+MinerU 云端解析的 PDF 分片只复用通过验证的检查点。更换嵌入配置时可以复用解析结果，但会为新的嵌入签名构建独立的索引版本。
+中断的阶段若没有可用检查点，就会重新开始；日志本身不是第二份缓存，也不会凭空补造部分嵌入结果。
 
-Cancellation is task-specific and takes effect at a safe boundary. Managed
-local MinerU processes also observe cancellation and fail after 600 seconds
-without output or 7200 seconds total. Other synchronous engines cannot be
-interrupted arbitrarily; cancellation remains pending until they return. A
-stalled LlamaIndex executor is barred from overlapping same-process retries
-until it actually exits, and cannot publish its candidate after losing ownership.
+取消针对具体任务，并在安全的执行边界生效。受管理的本地 MinerU 进程也会响应取消；如果 600 秒内无输出，
+或运行总时长达到 7200 秒，则判为失败。其他同步引擎无法在任意时刻中断；取消会保持待处理，直到调用返回。
+LlamaIndex 执行器卡住时，在其实际退出前，不允许在同一进程中启动与之重叠的重试；执行器失去运行所有权后，
+也不能发布自己构建的候选索引。
 
-LlamaIndex rebuilds and incremental additions use fresh version directories.
-A candidate stays unpublished until its persisted index reloads, its vectors
-validate and a retrieval probe using a stored vector returns a node. Publication
-metadata is written atomically. Source changes during indexing reject publication.
-A failed or partial candidate does not overwrite a previous queryable version.
-Completed and failed sources are reported separately, including partial success.
-The durable journal is scoped to the active user/workspace knowledge base;
-linked/read-only knowledge bases cannot be cancelled through mutation routes.
+LlamaIndex 重建索引或增量添加内容时，会使用新的版本目录。只有持久化的索引能够重新加载、向量通过校验，
+并且使用已存储向量发起的检索探测返回了节点，候选索引才会发布。发布元数据以原子方式写入。
+如果来源在索引期间发生变化，候选索引将被拒绝发布。失败或不完整的候选索引不会覆盖此前可查询的版本。
+各来源的成功与失败结果分别报告，部分成功时也一样。持久化日志仅限当前用户及工作区中的知识库；
+关联或只读知识库的索引任务不能通过写操作路由取消。
 
-LlamaIndex hybrid retrieval keeps dotted identifiers such as `2.6.8` intact
-and retains single-character terms, subject to the existing English stopword
-filter, during BM25 indexing and queries. Persisted
-BM25 sidecars record their token pattern. Older sidecars without that pattern
-are rebuilt in memory from the stored documents, without new embedding calls.
-A bounded cache reuses these rebuilds for the loaded index and requested result
-count; publishing an updated index loads a new identity and rebuilds as needed.
-Queries leave the old sidecar unchanged; the next successful indexing run
-persists the updated BM25 cache.
+LlamaIndex 的混合检索在 BM25 建立索引和查询时，会完整保留 `2.6.8` 这类带点的标识符，也会保留单字符词项，
+但仍应用现有的英文停用词过滤。持久化的 BM25 附属文件会记录分词模式。对于未记录该模式的旧文件，
+系统会从已存储文档在内存中重建 BM25，无需再次调用嵌入服务。容量受限的缓存会按已加载的索引和请求的结果数量复用重建结果；
+发布更新后的索引时，会加载新的索引标识，并按需重建。查询不会改动旧的附属文件；下次索引成功时，才会持久化更新后的 BM25 缓存。
 
-## Implementation and verification
+## 实现与验证
 
 - [deeptutor/knowledge/indexing_run.py](../deeptutor/knowledge/indexing_run.py)
 - [deeptutor/services/parsing/cache.py](../deeptutor/services/parsing/cache.py)

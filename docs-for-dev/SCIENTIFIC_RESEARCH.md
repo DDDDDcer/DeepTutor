@@ -1,74 +1,27 @@
-# Scientific research workflows
+# 科学研究工作流
 
-[Handbook](README.md) · [Related guide](TOOLS_AND_CAPABILITIES.md)
+[开发手册](README.md) · [相关指南](TOOLS_AND_CAPABILITIES.md)
 
-DeepTutor mounts `preprint`, `research_audit` and `research_lit` for scientific
-paper requests, paper-search-enabled chat, and Deep Research. They are
-context-gated tools, separate from the eight user-toggleable tools described
-in [Tools and capabilities](TOOLS_AND_CAPABILITIES.md#mounting-rules).
+DeepTutor 会在处理科研论文请求、启用论文搜索的对话和深度研究时挂载 `preprint`、`research_audit` 和 `research_lit`。这些工具按上下文启用，不属于[工具与能力](TOOLS_AND_CAPABILITIES.md#mounting-rules)中介绍的八个用户可开关工具。
 
-- `preprint(paper, action="read", pages=[...])` reads the primary arXiv PDF,
-  preserves requested versions and legacy archive IDs, records its SHA-256 and
-  returns page-level text and original-source links. Downloads are capped at
-  32 MiB and PDFs at 500 pages; a pass reads at most 20 pages / 36,000 characters.
-  Coverage and missing extractable text are explicit.
-- `preprint(..., action="figures")` selects caption-candidate pages unless the
-  caller names pages. It renders faithful original pages rather than claiming
-  automatic figure crops. At most two images go into request-local model
-  context for a vision-capable model; pixels never enter durable tool metadata.
-  Links identify the source version and page. Rendering does not prove the
-  model actually inspected every image.
-- `research_audit(paper, repository, ref="HEAD", files=[...], checks=[...])`
-  resolves a GitHub revision to a commit and reads up to eight static files.
-  Quote checks require both paper and code quotations to exist in those
-  fetched sources. Numeric differences are candidates for semantic review:
-  parameter mapping, units, defaults and active paths still matter. The
-  Local/admin native reads can use the existing `GITHUB_TOKEN` environment
-  credential; other accounts use their own authorized MCP connection rather
-  than borrowing a deployment token. Public API rate-limit/access failures
-  remain unverified failures. The workflow does not execute downloaded repository code or certify experimental
-  reproduction. Use full primary text for equations and methods, and report
-  runtime/environment/data checks that remain unverified.
-- `research_lit(topic, followups=[...])` searches primary arXiv metadata, with up
-  to three explicit follow-up queries, and deduplicates paper identities.
-  Its matrix records source, author, evidence level and coverage. Read full
-  papers before assigning agreement/disagreement; Deep Research's APPEND queue
-  supports recursive investigation of contradictions and evidence gaps.
+- `preprint(paper, action="read", pages=[...])` 读取 arXiv 上的原始 PDF，保留请求中指定的版本和旧版归档 ID，记录文件的 SHA-256，并返回按页划分的文本和原始来源链接。下载上限为 32 MiB，PDF 最多 500 页；单次读取最多 20 页、36,000 字符。结果会明确标出读取覆盖范围，以及哪些地方没有可提取的文本。
+- `preprint(..., action="figures")` 会选取可能含有图注的页面，除非调用方已指定页码。它忠实渲染原始页面，不声称能自动裁出单张图。对于支持视觉输入的模型，单次请求的上下文最多包含两张图像；像素数据不会写入持久化的工具元数据。链接标明来源版本和页码。页面已渲染不等于模型实际看过每张图像。
+- `research_audit(paper, repository, ref="HEAD", files=[...], checks=[...])` 将 GitHub 修订引用解析为具体提交，并读取最多八个静态文件。引文核查要求论文引文和代码引文都能在获取的相应来源中找到。数值差异只是需要进一步核对含义的线索：仍须检查参数对应关系、单位、默认值和实际执行的路径。本地或管理员通过原生接口读取时，可以使用现有的 `GITHUB_TOKEN` 环境凭据；其他账户只能使用各自获授权的 MCP 连接，不借用部署用令牌。公共 API 的限流或访问错误仍应记为失败，相应内容仍未验证。该流程不会执行下载的仓库代码，也不会证明实验已复现。核查公式与方法时，请使用论文原文全文，并报告仍未验证的运行时、环境和数据检查项。
+- `research_lit(topic, followups=[...])` 搜索 arXiv 原始元数据，允许指定最多三条后续查询，并按论文身份去重。其矩阵记录来源、作者、证据等级和覆盖范围。在判定研究结论一致或相悖之前，请阅读论文全文。深度研究的 APPEND 队列支持递归追查矛盾与证据缺口。
 
-The report compares claim, method, data, metric, result and limitation with
-paper-page and commit-file citations. Author findings, the model's inference,
-generated summaries and community annotations remain distinct evidence layers.
-Unavailable retrieval is a failure, not an empty set or a verified finding.
+报告对照比较主张、方法、数据、指标、结果和局限，并引用论文页码与对应提交中的文件。作者的研究发现、模型的推断、生成的摘要和社区批注属于不同层次的证据，应当分别标明。检索不可用意味着失败，不能当作空结果或已验证的发现。
 
-## alphaXiv and self-hosted research MCP
+## alphaXiv 与自托管科研 MCP
 
-The catalog includes the official [alphaXiv MCP endpoint](https://www.alphaxiv.org/docs/mcp)
-with OAuth and four research-reading tools: discovery, full-paper text, page
-queries and repository files. Library-write tools are not enabled by this
-preset. Request `fullText=true` with `get_paper_content` when primary evidence
-is needed; its default intermediate report is generated analysis.
+目录包含官方的 [alphaXiv MCP 端点](https://www.alphaxiv.org/docs/mcp)，支持 OAuth 和四种科研阅读工具：论文发现、论文全文、按页查询和仓库文件读取。该预设不启用写入文献库的工具。需要一手证据时，请调用 `get_paper_content` 并传入 `fullText=true`；默认返回的中间报告属于生成式分析。
 
-Chat and Deep Research use the same account/workspace/partner grant view for
-these tools. `preprint(action="mcp", mcp_tool="<qualified name>", arguments={...})`
-can invoke an advertised, authorized research-reading operation. A self-hosted
-Feynman-style MCP server can expose audit/lit/arxiv/alphaxiv operations or
-read-only discussion/annotation operations through this binding.
+对话和深度研究对这些工具使用相同的账户、工作空间及伙伴授权视图。`preprint(action="mcp", mcp_tool="<qualified name>", arguments={...})` 可以调用服务端已声明且获授权的科研阅读操作。采用 Feynman 风格的自托管 MCP 服务可以通过这一绑定提供 audit/lit/arxiv/alphaxiv 操作，或提供只读的讨论与批注操作。
 
-`preprint(action="discussion")` reads the public alphaXiv paper page and marks
-annotation coverage unverified: generated overviews and dynamically omitted
-comments must not be presented as the primary paper or a complete discussion
-export. The current official MCP documentation does not advertise a dedicated
-comments endpoint. If a configured server exposes `get_comments`,
-`get_discussions`, `get_annotations` or `get_errata`, that output is explicitly
-marked as the community annotation layer; unavailable tools remain unavailable.
+`preprint(action="discussion")` 读取 alphaXiv 的公开论文页面，并将批注覆盖范围标为未验证：不能把生成的概述当作论文原文，也不能把可能遗漏动态评论的结果说成完整的讨论导出。当前官方 MCP 文档并未列出专用的评论端点。如果已配置的服务提供 `get_comments`、`get_discussions`、`get_annotations` 或 `get_errata`，相应输出会明确标为社区批注；不可用的工具仍不可用。
 
-## Trusted private MCP origins
+## 受信任的私有 MCP 源
 
-An administrator can approve a dedicated remote server origin by setting
-`allow_private_network=true` in the admin MCP registry. The editor exposes this
-setting; a disabled admin entry may serve as an approval without advertising a
-shared tool connection. An account's own server can select the same flag only
-when its exact scheme, host and port match a current admin approval.
+管理员可以在管理员 MCP 注册表中设置 `allow_private_network=true`，批准某个专用远程服务的源。编辑器提供此设置；管理员可以用一条禁用的记录授予许可，而不对外公布共享工具连接。仅当账户自有服务的协议、主机和端口与管理员当前批准的源完全一致时，才能为该服务启用同一选项。
 
 ```json
 {
@@ -82,18 +35,9 @@ when its exact scheme, host and port match a current admin approval.
 }
 ```
 
-The exception permits only RFC1918 Docker/LAN addresses for that origin.
-Self-service loopback, cloud-metadata/link-local addresses and other private
-origins remain blocked. DNS and approval are checked at connection/request
-boundaries and tool admission; revoking the admin flag blocks a pooled
-connection's next call. Self-service redirects remain disabled; shared
-transport redirects are checked before connecting to their target. This
-setting changes neither `web_fetch` nor native paper/repository downloads.
-Legacy administrator-owned local/stdio configurations keep their original
-behavior. Native arXiv metadata is paced in-process; provider rate-limit errors
-remain visible. See the [arXiv API documentation](https://info.arxiv.org/help/api/user-manual.html).
+此例外仅允许该源使用符合 RFC1918 的 Docker 或局域网地址。自助配置的回环地址、云元数据地址、链路本地地址以及其他私有源仍会被拦截。建立连接、发起请求和决定是否允许使用工具时，都会检查 DNS 与批准状态；撤销管理员批准后，连接池中的连接会在下一次调用时被拦截。自助配置仍不允许重定向；共享传输会在连接到重定向目标前进行检查。此设置既不影响 `web_fetch`，也不影响原生的论文和仓库下载。归管理员所有的旧版本地/stdio 配置保持原有行为。原生 arXiv 元数据请求在进程内控制调用频率；服务提供方返回的限流错误仍会显示。参见 [arXiv API 文档](https://info.arxiv.org/help/api/user-manual.html)。
 
-## Implementation and verification
+## 实现与验证
 
 - [deeptutor/tools/research_tools.py](../deeptutor/tools/research_tools.py)
 - [deeptutor/services/research/primitives.py](../deeptutor/services/research/primitives.py)

@@ -1,263 +1,91 @@
-# Source visuals in knowledge bases
+# 知识库中的来源图像
 
-[Handbook](README.md) · [Related guide](INDEXING_RECOVERY.md)
+[开发手册](README.md) · [相关指南](INDEXING_RECOVERY.md)
 
-DeepTutor can retain extracted source images when a PDF or EPUB parser emits
-image files. The KB stores verified parser-extracted PNG, JPEG, GIF, or WebP
-bytes with a deterministic asset ID, document hash, parser identity, source
-locator, caption and nearby text. Structured parser blocks also preserve a page
-index and bounding box
-when available. The visual record lives under the KB's `visual_assets/`
-directory, separate from the vector index. The access checked API route
-`/api/knowledge-bases/{kb_name}/visual-assets/{asset_id}` serves those exact
-bytes, and deleting a raw source file removes its visual assets.
+当 PDF 或 EPUB 解析器输出图像文件时，DeepTutor 可以保留从原始文档提取的图像。知识库存储经验证的 PNG、JPEG、GIF 或 WebP 字节数据，并记录确定性生成的资源 ID、文档哈希、解析器标识、来源位置、图注和附近的文本。解析器提供结构化内容块时，还会保留可用的页面索引和边界框。图像记录存放在知识库的 `visual_assets/` 目录下，与向量索引分开。经过访问权限校验的 API 路由 `/api/knowledge-bases/{kb_name}/visual-assets/{asset_id}` 会原样返回这些字节。删除原始文件时，也会删除其图像资源。
 
-The LlamaIndex KB pipeline indexes a text record for each source visual, so a
-text embedding model can retrieve it by its caption and context. When `rag`
-retrieves that record in the chat loop, a vision capable answer model receives
-the verified image pixels in its next request. A text only model receives the
-caption and context with an explicit warning that it has not seen the pixels.
-All supported extracted images are retained, each image is limited to 5 MiB,
-and at most two retrieved images are sent in one model continuation. The
-document retention count is independent of this model request budget. There is
-no document figure-count ceiling or KB-wide 16 MiB manifest ceiling. Unreadable
-manifests fail writes explicitly and remain preserved.
+LlamaIndex 知识库管线为每项来源图像建立一条文本索引记录，因此文本嵌入模型可以根据图注和上下文检索图像。对话循环中的 `rag` 检索到该记录后，支持视觉输入的回答模型会在下一次请求中收到经过验证的图像像素；纯文本模型仅收到图注和上下文，并被明确告知未看到图像像素。所有受支持且已提取的图像都会保留，每张图像大小上限为 5 MiB；模型继续处理同一轮对话时，每次请求最多传入两张检索到的图像。文档保留的图像数量不受单次模型请求限额影响。不设单份文档的图像数量上限，也没有知识库级别的 16 MiB 清单上限。清单无法读取时，写入会明确报错，原清单仍会保留。
 
-Current extraction coverage depends on the selected parser. MinerU can emit
-structured PDF figures. PyMuPDF4LLM can emit PDF and EPUB images when image
-extraction is enabled, but its Markdown output does not supply page boxes.
-The default text only parser and the current Docling adapter do not emit
-source image assets. Images that are only vector drawing commands, or pages
-that require OCR when no usable OCR engine is configured, may be absent.
-Other RAG providers do not yet index this visual manifest for semantic discovery.
-Exact visual and PDF page inspection is independent of the embedding engine.
+当前的提取覆盖范围取决于所选解析器。MinerU 可以输出结构化的 PDF 插图。启用图像提取后，PyMuPDF4LLM 可以输出 PDF 和 EPUB 图像，但其 Markdown 输出不提供页面上的边界框。默认的纯文本解析器和当前的 Docling 适配器均不输出来源图像资源。仅由矢量绘图指令表示的图像可能不会提取；需要 OCR 的页面在没有配置可用的 OCR 引擎时也可能遗漏。其他 RAG 服务尚未将该图像清单纳入索引，因而不能通过语义检索发现这些图像。按确切位置查看图像和原始 PDF 页面不依赖嵌入引擎。
 
-## Exact figures, original pages and coverage
+## 按确切位置查看插图、原始页面及提取覆盖范围
 
-In a KB's Files view, select a document and expand **Source visual coverage**.
-It shows retained figures, paginated original-image links, and known skipped,
-failed or unverified extraction locations. A parser returning no images never
-establishes that a document has no visual information. The report describes
-extraction; it does not certify index readiness or every visual in the book.
+在知识库的「文件」视图中选中文档，展开 **来源图像覆盖情况**。其中列出保留的插图、分页显示的原始图像链接，以及已知被跳过、提取失败或尚未验证的位置。解析器未返回图像，不能据此断定文档不含视觉信息。报告描述的是提取情况，并不证明索引已经就绪，也不保证涵盖书中的所有图像。
 
-The existing `rag` tool also accepts `source_path`, `figure`, `asset_id`, `page`,
-`region` and `source_hash`. Use `kb_files` to obtain an exact document path.
-Figure and table references keep their type and number; English/Chinese labels
-are equivalent. A label shared by different sources is ambiguous and requires
-selection. For concept discovery, use the existing semantic retrieval and, when
-needed, a query in the source language. Keep the resulting document, section,
-caption and page together instead of treating a similar figure as a match.
+现有 `rag` 工具还接受 `source_path`、`figure`、`asset_id`、`page`、`region` 和 `source_hash`。使用 `kb_files` 获取准确的文档路径。引用插图和表格时保留各自的类型与编号；中文和英文标签视为等价。若不同来源共用同一标签，则需要明确选择来源。若要按概念查找内容，请使用现有的语义检索，必要时用来源文档的语言查询。应把检索结果的文档、章节、图注和页码一并保留，不要把相似的插图当作目标插图。
 
-For vector drawings, sparse captions or layout-dependent tables, inspect a PDF
-page directly. Exact printed-reference discovery scans only a selected unlocked
-PDF, up to 2000 pages; multiple mentions remain page choices. A known page can
-be selected independently of that discovery limit. Rendering reads the original
-PDF locally, without OCR/model downloads or a cloud call. Full pages preserve
-layout; normalized `region=[x0,y0,x1,y1]` crops spend the bounded pixel budget on
-more detail. Parser-supplied panel groups on one PDF page resolve to the complete
-page. Structured table headers/cells/units and notes remain text evidence when
-supplied; the original page is available for verification.
+遇到矢量图、图注很少的插图或依赖版面布局的表格时，请直接检查 PDF 页面。查找文档中明确印出的引用时，只扫描选定且未锁定的 PDF，最多扫描 2000 页；若多处提及，则保留对应页面供选择。若已知页码，可直接选页，不受该查找上限约束。渲染在本地读取原始 PDF，不需要 OCR、不下载模型，也不调用云服务。整页渲染保留原有布局；使用归一化坐标 `region=[x0,y0,x1,y1]` 裁剪，可以在有限的像素预算内呈现更多细节。解析器给出的同一 PDF 页上的多分图组合会定位到整页。若解析器提供结构化的表头、单元格、单位和注释，这些内容仍作为文本证据保留；也可用原始页面核验。
 
-Page inspection supports PDFs up to 512 MiB, with at most 8 million rendered
-pixels and 5 MiB image bytes. Locked/damaged PDFs, invalid regions and unreadable
-labels have explicit limitations. Other formats retain supported extracted
-images and original-document access; PDF rendering is not silently applied to
-them. Increased rendering scale does not recover information absent from a scan.
+页面检查支持最大 512 MiB 的 PDF，渲染图像最多 800 万像素，图像字节数据不超过 5 MiB。对锁定或损坏的 PDF、无效区域以及无法辨认的标签，会明确说明限制。其他格式会保留受支持的提取图像，并可访问原始文档；不会在未提示的情况下套用 PDF 渲染流程。提高渲染比例也无法恢复扫描件中原本就没有的信息。
 
-Each explanation includes original pixels and a source location. Captions and
-page text are distinguished from observed image facts. Re-retrieve the same
-immutable `asset_id` for detailed follow-ups; `source_hash` protects page links.
-Compatible reindexing keeps older asset IDs available. Changed or missing sources
-are reported, and an old reference is never redirected to new material. Compare
-two sources in separate bounded calls. If either evidence cannot be inspected,
-select a page/region, clarify the source, or state that a supported comparison
-cannot be made. No whole-book image upload or mandatory external enrichment is
-required.
+每次讲解都会提供原始图像像素和来源位置，并区分图注、页面文字与直接从图像观察到的事实。继续追问细节时，请用同一个不可变的 `asset_id` 重新检索；`source_hash` 用于确保页面链接指向正确的来源版本。兼容的重建索引操作会保留旧资源 ID 的可用性。来源发生变化或缺失时会明确报告，旧引用绝不会被重定向到新材料。比较两个来源时，请分两次调用，各自遵守单次调用的限额。如果任一方证据无法检查，应选择页面或区域、明确所指的来源，或说明现有证据不足以支持比较。无需上传整本书的图像，也不强制依赖外部服务补充信息。
 
-Synthetic regression fixtures contain 100 source figures plus vector, structured
-table and multi-panel pages. Expected early/middle/late references, Chinese-to-
-English figure labels, headers/units/notes, original bytes, ambiguous matches,
-unavailable pixels and changed-source abstentions are checked independently of
-language-model fluency.
+合成回归测试夹具包含 100 张来源插图，以及含矢量图、结构化表格和多分图的页面。测试会独立于语言模型的表达能力，逐项验证文档前、中、后部预期出现的引用、中英文图标签对应、表头／单位／注释、原始字节、歧义匹配、像素不可用以及来源变更时不作判断等情况。
 
 
-## Source-grounded practice and learning evidence
+## 基于来源证据的练习与学习评估
 
-In Guided Learning, request explanation, practice or review explicitly. An
-explanation-only turn need not pose a question; `mastery_note_explained` records
-what was taught without granting mastery. Deferring an objective preserves it
-as unfinished. For goals that require visual understanding, outline objectives
-can declare `required_visual_tasks`: `identification`, `relationship`,
-`table_graph` or `comparison`. Generic text scores cannot satisfy those visual
-requirements. The objective view shows the remaining independent evidence.
+使用「引导学习」时，请明确提出要讲解、练习还是复习。只需讲解的一轮不必出题；`mastery_note_explained` 记录已讲授的内容，但不会将其认定为已掌握。暂缓的目标仍标为未完成。对于需要理解图像的目标，可以在大纲目标中声明 `required_visual_tasks`：`identification`、`relationship`、`table_graph` 或 `comparison`。通用文本题的分数不能满足这些视觉任务要求。目标视图会显示仍需独立提供的证据。
 
-Ask for practice on an exact original figure or page from an attached KB. The
-tutor retrieves its pixels, then poses a `mastery_quiz` with a `visual` context.
-The question card displays the original evidence and document/page links.
-Numbered-label identification, source-backed relationship questions, table or
-graph interpretation and bounded two-source comparisons are supported. No
-automatic segmentation, invented label masks or generated replacement diagram
-is used. A source image that fails to load disables submission while still
-allowing the learner to skip or ask for help.
+可以要求围绕已关联知识库中的某张原始插图或某一页进行练习。导师先检索相应像素，再通过 `mastery_quiz` 提出带有 `visual` 上下文的问题。题卡会显示原始证据和文档／页码链接。支持识别编号标签、回答有来源依据的关系问题、解读表格或图形，以及在限定范围内比较两个来源。不使用自动分割、虚构的标签遮罩或生成的替代示意图。来源图像加载失败时无法提交答案，但学习者仍可跳过或求助。
 
-The reference key uses canonical source terminology and a supporting caption,
-explanation or page quote. Explicitly verified equivalent terms, including
-other languages, can answer the same question. Choice questions distinguish
-supported wrong answers; unknown free-text wording asks for clarification
-instead of fuzzy keyword grading. Uncertain/conflicting keys, inaccessible or
-changed sources, and missing model-input pixels remain ungraded and create no
-negative mastery or retention evidence. A figure URL or a declared vision
-capability is insufficient: the active loop checks matching image bytes in the
-accepted provider request, including actual text-only fallback.
+参考答案使用来源中的规范术语，并附上支持该答案的图注、解释或页面引文。经明确核实的等价术语也可作为同一题的答案，包括其他语言中的等价表达。选择题会区分有依据的错误选项；对无法识别的自由文本作答，应请求澄清，而不是用模糊关键词评分。参考答案不确定或存在冲突、来源无法访问或已变更、或者模型未收到图像像素时，均不予评分，也不会产生表明未掌握或未记住的负面证据。仅有插图 URL 或声明模型支持视觉并不足够；正在运行的对话循环会确认服务商接受的请求中确实包含匹配的图像字节，也会识别实际发生的纯文本回退。
 
-Visible/unknown answer cues are guided practice, with assistance retained and
-weaker review evidence. They do not demonstrate independent mastery. A full
-page that exposes the reference answer stays guided; a verified original-page
-region can support independent interpretation when the answer cue is outside
-the view, with the full source retained for reference verification. Recent
-assistance, repeated answer-key exposure and help given after a question also
-remain distinguishable through the existing retention session boundary.
+如果答题提示可见或其可见性未知，练习会归为有指导的练习，保留辅助情况，所产生的复习证据权重也较低。这类练习不能证明已独立掌握。整页展示若泄露参考答案，仍属于有指导的练习；如果提示位于视野之外，经过验证的原始页面区域可以用于考查独立解读能力，同时保留完整来源供核验。通过现有的记忆保持评估会话边界，系统仍可区分近期获得的辅助、重复看到参考答案以及出题后获得的帮助。
 
-Use **Review or challenge this assessment** to request source review. Existing
-`mastery_repair_question` invalidates a faulty assessment and recomputes its
-mastery/error/review effects. Correcting a visual key also requires source
-support; a challenge alone never grants mastery. Manual learner overrides retain
-their separate provenance. Source/figure identity, objective, task, cues/help,
-answer and attempt identity survive restart. A transport retry records one
-attempt; a new question records new evidence. Outline replacement preserves
-trusted objective identity rather than transferring an achievement by title or
-position. Unassessed, explained, assisted and independently demonstrated work
-remain distinct.
+使用 **复核或申诉本次判定** 请求核查来源。现有的 `mastery_repair_question` 会使有误的评估失效，并重新计算其对掌握度、错题和复习的影响。纠正图像题的参考答案同样需要来源支持；仅提出申诉不会被认定为已掌握。学习者手动覆盖的结果会单独记录其来源。重启后，来源和插图标识、目标、任务、提示和帮助、答案及作答尝试标识均会保留。一次传输重试仍只记为一次作答；一道新题会产生新的证据。替换大纲时按可信的目标标识保留记录，不会仅凭标题或位置转移已取得的成果。未评估、已讲解、在帮助下完成和已独立证明掌握，这几种状态始终各自区分。
 
-Regression workflows use independently specified synthetic numbered figures,
-relationships and table values, including equivalent-language answers, wrong
-choices, ungraded ambiguity, repair, deferral, repeat submissions, outline
-replacement, source changes and restart. This supported set provides explicit
-recovery for uncertainty rather than promising unrestricted grading of every
-image or arbitrary prose answer.
+回归测试工作流使用独立定义的合成编号插图、关系和表格数值，覆盖其他语言的等价答案、错误选项、因歧义不予评分、修复、暂缓、重复提交、大纲替换、来源变更和重启。对于不确定的情况，这些受支持的场景提供明确的恢复方式，而不承诺能无限制地评判任意图像或任意文字作答。
 
-## Token estimates for image requests
+## 图像请求的 token 估算
 
-When the provider returns usage, DeepTutor uses those reported counters. When
-usage is absent, the conversation statistics are marked as estimates. The
-fallback counts serialized text at roughly 3.5 characters per token and adds
-1,024 tokens per structured image block. It excludes image URLs and Base64
-payloads from the text estimate, so the encoded file size does not inflate the
-counter into millions of tokens.
+当服务商返回用量时，DeepTutor 使用服务商报告的计数。未返回用量时，对话统计会标记为估算值。回退算法对序列化文本按约每 3.5 个字符折合 1 个 token 计算，再为每个结构化图像块加上 1,024 个 token。图像 URL 和 Base64 载荷不计入文本估算，避免文件编码后的体积把计数推高到数百万个 token。
 
-The image allowance is a rough placeholder, independent of resolution, detail,
-model and provider; it is not a billing calculation. Each model call in a turn
-still counts its own input, including any replayed images. Existing stored
-estimates are not rewritten by this change, and conversation content is kept.
+图像的估算额度只是粗略的占位值，与分辨率、细节程度、模型及服务商无关，不能用于计费。同一轮中，每次模型调用仍独立计算自身的输入，包括再次随请求发送的图像。此变更不会重写已存储的估算值，对话内容也会保留。
 
-## Resuming MinerU cloud PDF slices
+## 恢复 MinerU 云端 PDF 分片解析
 
-Large cloud PDFs are sliced using `engines.mineru.max_pages_per_part` in
-Document Parsing settings (default 180; clamped to 1–200). This advanced setting
-is preserved when saving the legacy MinerU settings form. Local parsing and
-small/non-PDF inputs keep their existing behavior.
+大型云端 PDF 解析任务依据「文档解析」设置中的 `engines.mineru.max_pages_per_part` 分片（默认 180 页，限制在 1–200 页）。在旧版 MinerU 设置表单中保存配置时，也会保留此高级设置。本地解析、小型 PDF 和非 PDF 输入保持原有行为。
 
-Merged content-list `page_idx` values refer to the original PDF, including
-nested blocks. For example, page index 0 of the second 180-page slice becomes
-180. Invalid local indices fail the parse instead of silently mislabeling
-source pages. Other per-part diagnostic artifacts retain their original local
-numbering and `partNN_` filename prefix.
+合并后的内容列表中，`page_idx` 对应原始 PDF 的页面索引，嵌套内容块也不例外。例如，每片 180 页时，第二片的局部页索引 0 会变为 180。局部索引无效时会使解析失败，不会悄悄标错原文页码。分片生成的其他诊断产物保留原有的局部编号和 `partNN_` 文件名前缀。
 
-Completed slice archives are saved under the active workspace's parse cache in
-`.mineru-segments/`, outside disposable failed-parse directories. Retrying the
-same source and parser settings reuses completed slices; a changed document,
-endpoint, model, language, OCR/formula/table setting, or slice size starts a new
-checkpoint set. API tokens and signed URLs are never written to checkpoints.
-Each archive is SHA-256 checked before reuse; an incomplete or corrupt checkpoint
-is downloaded again. Concurrent jobs may still duplicate a cloud request, but
-checkpoint writes are atomic. Cache write failures do not fail a successful parse.
+已完成的分片归档保存在当前工作空间解析缓存的 `.mineru-segments/` 目录下，不放在可丢弃的失败解析目录里。以相同来源和解析设置重试时会复用已完成的分片；文档、端点、模型、语言、OCR／公式／表格设置或分片大小发生变化时，会建立一组新的检查点。API 令牌和签名 URL 不会写入检查点。每个归档在复用前都会进行 SHA-256 校验；检查点不完整或损坏时会重新下载。并发任务仍可能重复发起云端请求，但检查点采用原子写入。缓存写入失败不会让已成功的解析任务失败。
 
-These archives contain parsed document content, images, and any source copies
-returned by MinerU, just like the normal parse cache. They are retained until the workspace cache is cleared; deleting
-`.mineru-segments/` while no parse is running only discards resumable progress.
-This change versions the cloud parser signature so older merged page indices
-are not reused from the normal parse cache. Existing knowledge-base indexes
-need an explicit rebuild to consume corrected pages.
+与普通解析缓存一样，这些归档含有解析出的文档内容、图像，以及 MinerU 返回的任何原文件副本。归档会保留到工作空间缓存被清除为止；在没有任务运行时删除 `.mineru-segments/`，只会丢弃可恢复的解析进度。此变更为云端解析器签名引入了新版本，以免从普通解析缓存复用旧的合并页索引。现有知识库索引需要显式重建，才能使用纠正后的页面信息。
 
-## Retrying local MinerU documents
+## 重试本地 MinerU 文档解析
 
-Local MinerU retries restart the interrupted document from its beginning;
-the CLI does not expose a reliable checkpoint inside an inference call.
-Compatible completed document parses remain reusable after retry or restart,
-including when only the embedding configuration changes. Empty or unreadable
-cached output is reparsed rather than accepted as complete.
+重试本地 MinerU 解析时，会从头处理被中断的文档；CLI 不会在单次推理调用内部提供可靠的检查点。已完成且兼容的文档解析结果在重试或重启后仍可复用，即使只更改了嵌入配置也不例外。缓存输出为空或无法读取时会重新解析，而不是视为已完成。
 
-New local output is checked for usable markdown or content blocks before it
-replaces an existing parse. Failed attempts retain their artifacts for
-diagnosis. Within the workspace parse cache these are moved to hidden
-`.failed-` directories beside the affected signature, outside the next retry's
-working directory. They are never treated as completed cache entries. Clearing
-the workspace parse cache also removes these diagnostic artifacts. An interrupted
-local child process is stopped before the caller starts another attempt.
+新的本地输出须先通过检查，确认包含可用的 Markdown 或内容块，才会替换现有解析结果。失败的尝试会保留产物供诊断。在工作空间的解析缓存中，这些产物移到受影响签名旁的隐藏目录中，目录名以 `.failed-` 开头，且位于下次重试的工作目录之外。它们不会被当作已完成的缓存条目。清除工作空间解析缓存时也会移除这些诊断产物。调用方开始下一次尝试前，会先停止被中断的本地子进程。
 
-## Tiny scanned PDF pages with MinerU
+## 用 MinerU 处理页面尺寸过小的扫描 PDF
 
-Some scanned PDFs encode a full-resolution page in an unusually small physical
-page box. MinerU's official cloud backend can optionally enlarge these pages in
-a temporary upload copy. The original file, page order, compressed image bytes,
-and soft masks are preserved; language, OCR, model, formula, and table settings
-remain as configured. This is a geometry workaround, not a guarantee of better
-OCR or preservation of arbitrary interactive PDF semantics.
+有些扫描版 PDF 将全分辨率的扫描图像放在实际尺寸异常小的页面框内。使用 MinerU 官方云端后端时，可以选择在临时上传副本中放大这类页面。原始文件、页序、压缩图像字节和软蒙版均保持不变；语言、OCR、模型、公式和表格也按原配置处理。这是对页面几何尺寸的变通处理，不保证 OCR 效果更好，也不保证保留所有交互式 PDF 的功能和行为。
 
-The option defaults to off. An administrator can enable it through the existing
-`PUT /api/settings/document-parsing` endpoint with this partial payload:
+此选项默认关闭。管理员可通过现有的 `PUT /api/settings/document-parsing` 端点发送以下部分更新载荷来启用：
 
 ```json
 {"engines": {"mineru": {"normalize_tiny_scans": true}}}
 ```
 
-Use `false` to disable it. The option also lives at
-`engines.mineru.normalize_tiny_scans` in `document_parsing.json`. Enabling it
-changes the cloud parse-cache signature; old parses remain intact. Existing
-indexes are not rebuilt automatically. The optional
-`deeptutor[parse-pymupdf4llm]` wheel extra provides the required PyMuPDF dependency.
-For a source checkout, use `python scripts/install_extras.py parse-pymupdf4llm`
-(see [module installation](MODULES.md#source-checkout)).
+用 `false` 禁用。此选项也保存在 `document_parsing.json` 中的 `engines.mineru.normalize_tiny_scans`。启用后会改变云端解析缓存签名；旧解析结果保持不变。现有索引不会自动重建。可选的 `deeptutor[parse-pymupdf4llm]` wheel 扩展提供所需的 PyMuPDF 依赖。从源码检出时，请使用 `python scripts/install_extras.py parse-pymupdf4llm`（参见[模块安装](MODULES.md#source-checkout)）。
 
-Only text-free pages below 144 points on their longest side, with a
-high-resolution image covering at least 80% of the page at an apparent density
-of at least 1200 DPI, qualify. The longest side is scaled to 768 points.
-Rotated, cropped, annotated, vector-bearing, or non-default UserUnit pages are
-left unchanged. Local MinerU, custom cloud endpoints, normal PDFs, and non-PDF
-inputs keep their existing behavior. Temporary copies are removed after success
-or failure, and upload is refused if compressed image streams change.
+只有同时满足以下条件的页面才会处理：不含文字，最长边小于 144 点，并且有一张高分辨率图像覆盖至少 80% 的页面、按页面尺寸计算的图像密度至少为 1200 DPI。处理时将最长边缩放到 768 点。经过旋转、裁剪、带注释、含矢量图形或使用非默认 UserUnit 的页面保持不变。本地 MinerU、自定义云端端点、普通 PDF 和非 PDF 输入也保持原有行为。无论成功还是失败，都会移除临时副本；若压缩图像流发生变化，则拒绝上传。
 
-## Optional image-description batches
+## 可选的批量图像描述
 
-The existing LlamaIndex image-description pass can send multiple images per
-vision request. Set `image_description_batch_size` through
-`PUT /api/knowledge-bases/rag-pipelines/llamaindex/config`, for example:
+LlamaIndex 现有的图像描述步骤支持在单次视觉请求中发送多张图像。可通过 `PUT /api/knowledge-bases/rag-pipelines/llamaindex/config` 设置 `image_description_batch_size`，例如：
 
 ```json
 {"image_description_batch_size": 4}
 ```
 
-The default is `1`, preserving individual requests; accepted values are clamped
-to 1–8. Concurrency limits count batches when enabled, and the existing timeout
-covers the whole batch including any split attempts. Returned captions are
-matched by explicit IDs, never by response order. Malformed JSON/ID maps and
-explicit context overflow split into smaller groups, eventually using the
-existing single-image prompt. A group of N images makes at most 2N−1 completion
-calls, with provider retries disabled for this mode. Authentication and rate
-limits stop queued groups in the job; other API/transport errors do not split.
+默认值为 `1`，每张图像仍单独请求；输入值会被限制在 1–8。启用批处理后，并发上限按批次计算，现有超时设置适用于整个批次，包括拆分后的尝试。返回的图像描述按明确的 ID 匹配，绝不依赖响应顺序。如果 JSON 或 ID 映射格式不正确，或服务商明确报告上下文超限，则拆成更小的组，必要时最终使用现有的单图像提示词。含 N 张图像的一组最多发起 2N−1 次补全调用；此模式下关闭服务商请求重试。鉴权失败和限流会停止任务中排队的组；其他 API 或传输错误不会触发拆分。
 
-This only affects subsequently processed images in the existing LlamaIndex
-description pass. It does not enable descriptions for structured source visuals
-or alter reading-material captions. Batches use a different structured prompt
-and cache complete, successful groups separately from independent single-image
-captions. The digest includes ordered image contents and metadata, prompts,
-model identity, and retry policy. Failed, incomplete, or canceled groups are
-not cached; successful split groups can be reused. Setting the size
-back to `1` restores the normal single-image path. The model must support
-multiple image blocks; unsupported API responses are reported without a burst
-of fallback requests.
+此设置只会影响此后由 LlamaIndex 现有图像描述步骤处理的图像，不会为结构化的来源图像启用描述，也不会修改阅读材料图注。批处理使用不同的结构化提示词，并将完整且成功的组与独立生成的单图像描述分开缓存。缓存摘要涵盖按序排列的图像内容与元数据、提示词、模型标识和重试策略。失败、不完整或已取消的组不缓存；拆分后成功的组可以复用。将大小调回 `1` 即可恢复正常的单图像路径。模型必须支持多个图像块；若 API 响应表明不支持此用法，系统会报告该情况，不会骤然发起大量回退请求。
 
-## Implementation and verification
+## 实现与验证
 
 - [deeptutor/services/rag/visual_assets.py](../deeptutor/services/rag/visual_assets.py)
 - [deeptutor/services/rag/source_pages.py](../deeptutor/services/rag/source_pages.py)

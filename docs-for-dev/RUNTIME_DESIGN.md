@@ -1,83 +1,39 @@
-# Runtime design: activation, workers and model history
+# 运行时设计：激活、工作进程与模型历史
 
-[Handbook](README.md) · [Architecture](ARCHITECTURE.md) · [Events](EVENTS_AND_PROGRESS.md)
+[开发手册](README.md) · [架构](ARCHITECTURE.md) · [事件](EVENTS_AND_PROGRESS.md)
 
-This page retains implemented decisions from earlier design notes. It describes
-current boundaries; historical memory measurements and one-machine test counts
-are not performance guarantees.
+本文保留了早期设计笔记中已经落实的决策，描述的是当前实现的边界。过去测得的内存用量和单台机器上的测试数量不构成性能保证。
 
-## Lazy activation
+## 延迟激活
 
-Tool/capability catalogs use import-light descriptors. Registry inspection must
-not eagerly import unused providers, parsers or optional modules. Registries
-load implementations on demand; module selection and plugin approval remain
-effective at activation. Compatibility exports may use lazy wrappers to retain
-existing import paths.
+工具和能力目录使用轻量描述符，尽量减少导入。查询注册表时，不得预先导入未使用的提供方、解析器或可选模块。注册表按需加载实现；激活时仍须遵守模块选择和插件审批规则。为了保留现有导入路径，兼容性导出可以使用惰性加载包装器。
 
-The frontend similarly defers settings editors. Preserve anchor/navigation
-activation and authentication single-flight behavior when changing loading.
-Verify with import-boundary tests and frontend route budgets, not only a warm
-process timing. Source owners: [registries](../deeptutor/runtime/registry/),
-[module assembly](../deeptutor/modules/), and [settings](../web/features/settings/).
+前端同样延迟加载设置编辑器。修改加载逻辑时，保留由锚点或导航触发的激活行为，以及并发认证请求只执行一次的机制。应通过导入边界测试和前端路由预算来验证，而不是只测量预热后的进程耗时。对应源码：[注册表](../deeptutor/runtime/registry/)、[模块组装](../deeptutor/modules/)和[设置](../web/features/settings/)。
 
-## Short-lived parsing workers
+## 短生命周期的解析工作进程
 
-Heavy synchronous extraction can retain native-library memory in a long-lived
-API process even when run in a thread. The
-[isolated-worker boundary](../deeptutor/runtime/isolated_worker.py) launches a
-short-lived interpreter through
-[`worker_process.py`](../deeptutor/runtime/worker_process.py), using an internal
-importable callable and private temporary input/result files.
+高负载的同步提取即使在线程中运行，也可能让长时间运行的 API 进程继续占用原生库分配的内存。[隔离工作进程的实现](../deeptutor/runtime/isolated_worker.py)通过 [`worker_process.py`](../deeptutor/runtime/worker_process.py) 启动短生命周期的解释器，使用内部可导入的可调用对象，以及私有的临时输入文件和结果文件。
 
-This is trusted internal IPC. Its serialized Python objects are not an API for
-untrusted upload or network input. Clients cannot select an arbitrary callable.
-The child process boundary releases its memory on exit, but is not by itself an
-OS security sandbox for untrusted code.
+这是受信任的内部进程间通信（IPC）。其中序列化的 Python 对象不是接收不可信上传或网络输入的 API。客户端不能选择任意可调用对象。子进程退出时会释放其内存，但进程边界本身并不是用于运行不可信代码的操作系统安全沙箱。
 
-Timeout and cancellation must terminate and join the process tree before
-returning. Concurrency is bounded by `DEEPTUTOR_ISOLATED_WORKERS` (default two);
-call sites can override the default timeout. Keep platform-specific cleanup
-and result/error restoration covered by
-[worker tests](../tests/runtime/test_isolated_worker.py). Parser failures must
-remain distinguishable from empty successful extraction.
+超时或取消时，必须先终止整个进程树并等待其退出，再返回。并发数由 `DEEPTUTOR_ISOLATED_WORKERS` 限制（默认值为 2）；调用方可以覆盖默认超时。应继续通过[工作进程测试](../tests/runtime/test_isolated_worker.py)覆盖各平台的清理逻辑，以及结果和错误的还原。解析失败必须能与成功提取但结果为空的情况区分开来。
 
-## Private model history
+## 私有模型历史
 
-Display messages and provider-ready model history serve different purposes.
-[`model_history.py`](../deeptutor/services/session/model_history.py) retains a
-versioned private `model_turn` with prepared input, snapshots, model/tool
-messages, replay metadata and request fingerprints. Public session responses
-and exports redact it. Legacy rows without valid model metadata retain their
-display-history fallback.
+用于展示的消息与可直接发送给提供方的模型历史用途不同。[`model_history.py`](../deeptutor/services/session/model_history.py) 保留带版本的私有 `model_turn`，其中包含准备好的输入、快照、模型与工具消息、重放元数据和请求指纹。公开的会话响应和导出结果不包含这部分内容。缺少有效模型元数据的旧记录仍回退到展示历史。
 
-The shared loop appends changing runtime facts as named snapshots while
-keeping standing instructions stable. Replacing one snapshot changes that
-section; it must not reinterpret source material as system policy. Tool
-availability, workspace paths and resource permissions still come from their
-normal authorities.
+共享循环将变化的运行时信息作为具名快照追加，同时保持常驻指令不变。替换快照只会更新对应部分；不得把来源资料重新解读为系统政策。工具可用性、工作区路径和资源权限仍由原有的权威来源决定。
 
-Retention/compaction must keep a model turn's tool calls and results together.
-Interrupted tools get an explicit unavailable-outcome result rather than a
-fabricated successful response. Route changes remove incompatible private
-provider replay fields while retaining public evidence. Changes must preserve
-stored conversation content and account/workspace isolation.
+在保留或压缩历史时，必须让同一模型轮次中的工具调用和结果保持配对。工具调用中断时，应明确记录结果不可用，而不是伪造成功响应。更换模型路由时，移除与新路由不兼容的提供方私有重放字段，同时保留公开证据。修改时必须保留已存储的对话内容，并维持账号和工作区隔离。
 
-## Cache evidence
+## 缓存命中的判断依据
 
-Request-cache diagnostics compare canonical request fingerprints and unchanged
-prefix messages. They do not prove that a provider served cached tokens.
-Actual provider usage counters are the evidence for billed/cache-hit behavior;
-route changes, eviction, tool changes and compaction can invalidate reuse.
+请求缓存诊断会比较规范化后的请求指纹和未发生变化的前缀消息，但不能据此证明提供方确实从缓存读取了 token。计费和缓存命中情况应以提供方实际返回的用量计数为准。路由变更、缓存淘汰、工具变更和历史压缩都可能使缓存无法复用。
 
-Start with [model-history regressions](../tests/services/session/test_model_history.py)
-and [request-cache tests](../tests/services/llm/test_request_cache.py). The
-opt-in [prompt-cache integration test](../tests/integration/test_prompt_cache.py)
-uses synthetic inputs with the configured real provider:
+先运行[模型历史回归测试](../tests/services/session/test_model_history.py)和[请求缓存测试](../tests/services/llm/test_request_cache.py)。[提示词缓存集成测试](../tests/integration/test_prompt_cache.py)需要主动启用；它使用合成输入调用已配置的真实提供方：
 
 ```bash
 DEEPTUTOR_CACHE_E2E=1 python -m pytest tests/integration/test_prompt_cache.py -q
 ```
 
-This can incur provider usage. A passing synthetic cache probe is not a
-production latency or cost benchmark, and stage-specific pipelines may have
-different history contracts from the shared chat loop.
+运行此测试可能产生提供方用量。使用合成输入的缓存探测即使通过，也不能作为生产环境的延迟或成本基准。分阶段流程的历史记录契约也可能与共享对话循环不同。

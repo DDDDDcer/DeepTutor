@@ -1,74 +1,42 @@
-# Speech configuration and adapter development
+# 语音配置与适配器开发
 
-[Handbook](README.md) · [Agent setup](AGENT_SETUP.md) · [Video learning](watching-workspace.md)
+[开发手册](README.md) · [智能体配置](AGENT_SETUP.md) · [视频学习](watching-workspace.md)
 
-TTS (speech synthesis) and STT (speech recognition) have their own provider
-profiles and defaults in Speech settings, independently of the chat model.
+TTS（语音合成）和 STT（语音识别）在语音设置中各有独立的服务商配置和默认项，不依赖对话模型。
 
-## Configure and verify
+## 配置与验证
 
-1. Select an implemented provider and supply its endpoint, exact model/resource
-   ID and credential type.
-2. Discover voices through the provider when supported. Voice IDs are not a
-   permanent bundled catalog; account-specific voices and model IDs remain
-   editable. A listed voice does not prove account entitlement.
-3. Choose language, format and other options supported by that model family.
-4. Preview a short sample, then save/select the default. Preview uses the current
-   form without changing the saved default.
-5. Verify actual read-aloud or transcription after saving. Model-list success
-   alone does not prove speech synthesis or recognition works.
+1. 选择已实现适配的服务商，并填写其端点、确切的模型或资源 ID，以及凭据类型。
+2. 如果服务商支持音色发现，请通过它获取可选音色。音色 ID 不局限于固定的内置目录，账户专属音色和模型 ID 仍可编辑。某个音色出现在列表中，并不意味着当前账户有权使用。
+3. 选择该模型系列支持的语言、格式和其他选项。
+4. 预览一小段语音，然后保存或选择默认配置。预览使用表单中的当前值，不会更改已保存的默认配置。
+5. 保存后，实际执行一次朗读或转写。能成功列出模型，不代表语音合成或识别可用。
 
-Chat and selected-text read-aloud can reuse a completed audio file for the
-same account, spoken text and speech settings for up to 30 minutes. Each
-server process holds at most 64 files and 32 MiB of audio in memory. Settings
-previews and connection checks send a fresh request to the provider.
+同一账户使用相同文本和语音设置时，对话朗读和选中文本朗读可在 30 分钟内复用已生成的音频文件。每个服务端进程在内存中最多保留 64 个文件，音频总计不超过 32 MiB。设置预览和连接检查都会向服务商发起新请求。
 
-Preview invokes the provider and may incur usage. Form changes invalidate the
-old preview; an in-flight preview can be cancelled. Request timeout accepts
-5–600 seconds, defaulting to 60. Short samples help isolate configuration errors.
+预览会调用服务商，可能消耗用量。修改表单后，旧预览会失效；正在进行的预览可以取消。请求超时可设为 5–600 秒，默认为 60 秒。用短样本有助于排查配置错误。
 
-## Provider boundaries
+## 服务商适配边界
 
-- **Volcengine Speech:** Speech credentials differ from Ark LLM keys. The
-  adapter accepts Speech API Key authentication and the older App ID/access-token
-  form. Match TTS resource and voice family. When Web Audio is available, the
-  chat speaker plays the first audio chunk while the rest of the reply is
-  still being synthesized. The whole reply uses one speech request. Selected
-  text and settings previews use the configured file format.
-  STT uses a recording-file API;
-  audio normalization may require system FFmpeg.
-- **Aliyun DashScope:** Qwen3 TTS and Qwen-Audio TTS have distinct native
-  endpoints and parameters. The adapter normalizes supported official
-  compatible-mode bases; a private endpoint must implement the selected
-  protocol. Match key and endpoint region. Confirm voices through discovery
-  and actual preview instead of assuming an old example remains available.
-- **Other adapters:** a compatible chat endpoint does not establish a
-  compatible speech API. Model options and live discovery determine supported
-  voices and formats.
+- **火山引擎语音：**语音服务凭据不同于方舟大模型密钥。适配器支持语音服务 API Key 鉴权，也支持旧版的 App ID 和访问令牌方式。请确保 TTS 资源与音色系列匹配。Web Audio 可用时，对话朗读会先播放第一段音频，同时继续合成余下的回复。整条回复只发起一次语音请求。选中文本朗读和设置预览使用配置的文件格式。STT 使用录音文件识别 API；音频规范化可能需要系统安装 FFmpeg。
+- **阿里云 DashScope：**Qwen3 TTS 与 Qwen-Audio TTS 使用各自的原生端点和参数。适配器会规范化受支持的官方兼容模式基础 URL；私有端点必须实现所选协议。请确保密钥与端点所属地域一致。通过音色发现和实际预览确认音色是否可用，不要假定旧示例中的音色仍然可用。
+- **其他适配器：**对话端点兼容，并不代表语音 API 也兼容。受支持的音色与格式取决于模型选项和实时发现结果。
 
-Preserve distinct authentication, region/model, permission, rate-limit, timeout
-and audio-download errors without exposing credential-bearing responses.
-Retain cancellation and configured timeouts rather than adding unbounded retries.
+应保留身份验证、地域或模型、权限、限流、超时和音频下载等各类错误的区别，同时避免泄露含凭据的响应。保留取消能力和已配置的超时，不要引入无上限的重试。
 
-## Reading elementary math in Chinese
+## 用中文朗读小学数学
 
-Enable **Math speak** and select Chinese as the TTS model's language to hear
-worksheet arithmetic and fractions in Chinese, including “四分之三” for `\frac{3}{4}`.
-With the language set to Auto or left unset, a worksheet prompt such as “算一算”
-also selects Chinese wording, while a formula alone keeps the default reading.
+启用 **数学朗读**，并将 TTS 模型语言选为「中文」，即可用中文朗读练习题中的算式和分数，例如把 `\frac{3}{4}` 读作「四分之三」。语言设为「自动」或留空时，「算一算」之类的练习提示词也会触发中文读法；如果只有公式，则仍使用默认读法。
 
-## Source map
+## 源码索引
 
-| Responsibility | Implementation |
+| 职责 | 实现 |
 | --- | --- |
-| Profiles and resolution | [voice/config.py](../deeptutor/services/voice/config.py) |
-| Model/parameter hints | [voice/options.py](../deeptutor/services/voice/options.py) |
-| Voice discovery | [voice/discovery.py](../deeptutor/services/voice/discovery.py) |
-| Preview | [voice/preview.py](../deeptutor/services/voice/preview.py) |
-| Provider protocols | [voice/adapters/](../deeptutor/services/voice/adapters/) |
-| Audio conversion | [voice/audio.py](../deeptutor/services/voice/audio.py) |
+| 配置及其解析 | [voice/config.py](../deeptutor/services/voice/config.py) |
+| 模型与参数提示 | [voice/options.py](../deeptutor/services/voice/options.py) |
+| 音色发现 | [voice/discovery.py](../deeptutor/services/voice/discovery.py) |
+| 预览 | [voice/preview.py](../deeptutor/services/voice/preview.py) |
+| 服务商协议 | [voice/adapters/](../deeptutor/services/voice/adapters/) |
+| 音频转换 | [voice/audio.py](../deeptutor/services/voice/audio.py) |
 
-When adding an adapter, test credential handling, endpoint normalization,
-decoding, timeout/cancellation and error redaction. Report live checks separately
-from mocked protocol tests. Provider catalogs, availability and billing remain
-external to this repository.
+新增适配器时，请测试凭据处理、端点规范化、解码、超时和取消，以及错误信息脱敏。请分别报告真实服务验证与模拟协议测试的结果。服务商目录、服务可用性和计费不由本仓库管理。

@@ -1,6 +1,6 @@
 # 练习：题库、错题与每日复习
 
-[Handbook](README.md) · [Related guide](workspaces.md)
+[开发手册](README.md) · [相关指南](workspaces.md)
 
 「学习空间 → 题库」（`/space/questions`）用于管理完整题库与错题，支持导入、搜索、筛选、标签和收藏。
 「个性化学习 → 练习」（`/learning/practice`）提供练习统计、每日错题复习，以及相同的题库、错题和导入功能。
@@ -112,7 +112,7 @@ SQLite 在原有题目写入时自动收集错题，不要求每个来源单独�
 
 开发安装更新后需要重启后端才能注册新接口，前端需使用对应版本。
 
-## Implementation and verification
+## 实现与验证
 
 - [deeptutor/services/practice/](../deeptutor/services/practice/)
 - [deeptutor/api/routers/practice.py](../deeptutor/api/routers/practice.py)

@@ -1,34 +1,34 @@
-# Optional request screening (fastapi-guard)
+# 可选的请求筛查（fastapi-guard）
 
-[Handbook](README.md) · [Related guide](CONTAINERIZATION.md)
+[开发者手册](README.md) · [相关指南](CONTAINERIZATION.md)
 
-DeepTutor can screen HTTP requests inside the backend with [fastapi-guard](https://github.com/Guard-Core/fastapi-guard). It is **off by default**. When it is off, the package is never imported and the middleware stack is unchanged. Like any new setting, `system.json` gains the disabled `security_guard` block with its defaults on the next load, and a malformed block is replaced by the defaults. That block-level rule only applies while the document parses: a `system.json` that cannot be parsed at all is left untouched, the defaults apply for that process, and the parse error is logged — so a typo does not silently reset `security_guard.enabled`.
+DeepTutor 可以在后端使用 [fastapi-guard](https://github.com/Guard-Core/fastapi-guard) 筛查 HTTP 请求，此功能**默认关闭**。关闭时不会导入该包，中间件栈也保持不变。与其他新增设置一样，下次加载 `system.json` 时，系统会补充一个采用默认值、处于禁用状态的 `security_guard` 配置块；格式错误的配置块会被默认值替换。此规则仅在整个文件可以解析时适用：如果完全无法解析 `system.json`，系统会保留文件原样，仅在当前进程中使用默认值，并记录解析错误，以免拼写错误导致 `security_guard.enabled` 被悄悄重置。
 
-The guard is an application-layer control. It complements a reverse proxy, WAF or firewall at the edge, and it keeps working when the backend port is reached without one (for example a published `:8001`, `deeptutor serve` on a LAN, or a tunnel).
+这是应用层的防护措施，用于补充部署在边缘的反向代理、WAF 或防火墙。即使请求绕过这些设施直接到达后端端口，例如直接访问对外发布的 `:8001`、局域网上的 `deeptutor serve` 或隧道转发的后端，该措施仍然有效。
 
-## What it does
+## 筛查内容
 
-For every HTTP request it checks, in this order of concern:
+对每个 HTTP 请求，依次检查以下事项：
 
-- **IP lists**: an optional allowlist (only listed addresses pass) and an optional denylist.
-- **Rate limit**: a sliding window per client address, 300 requests per 60 seconds by default.
-- **Ban list**: an address that triggers repeated attack-pattern matches is blocked for a while.
-- **Attack-pattern scan** of the URL path, query string and headers (XSS, SQL injection, path traversal and similar). A match returns `400`. The `ssrf` category is turned off because browsers send the page address as `Referer` and guard-core 4.4.0 flags localhost and LAN addresses in it, so SSRF patterns are not screened; this is to be revisited when the engine fix ships.
+- **IP 列表**：可选的允许列表（仅允许列表中的地址）和拒绝列表。
+- **速率限制**：按客户端地址使用滑动窗口，默认每 60 秒允许 300 次请求。
+- **临时封禁**：多次触发攻击模式匹配的地址会被暂时封禁。
+- **攻击模式扫描**：检查 URL 路径、查询字符串和请求头中的 XSS、SQL 注入、路径遍历等模式。匹配时返回 `400`。由于浏览器会在 `Referer` 中发送页面地址，而 guard-core 4.4.0 会将其中的本地主机及局域网地址判为异常，因此目前禁用了 `ssrf` 类别，不筛查 SSRF 模式。待引擎发布修复后再评估是否启用。
 
-Rejected requests return `429` (rate limit) or `403` (IP lists, ban). The guard sits inside `CORSMiddleware`, so those responses still carry CORS headers and the browser shows the real status instead of an opaque CORS error.
+请求因速率限制被拒绝时返回 `429`，因 IP 列表或临时封禁被拒绝时返回 `403`。防护中间件位于 `CORSMiddleware` 内层，因此这些响应仍带有 CORS 响应头，浏览器能显示实际状态码，而不是只显示笼统的 CORS 错误。
 
-## What it does not do
+## 不涵盖的事项
 
-- It never reads request bodies. Prompts, documents and chat messages are free text, so body scanning is turned off (`detection_scan_body=False`).
-- It does not screen WebSocket handshakes (`/ws`), only HTTP requests.
-- It does not use Redis. Counters live in each backend process, so with `backend_workers` greater than 1 the effective limit is up to `rate_limit` times the worker count.
-- It does not add security headers, handle CORS or send telemetry (`security_headers`, `enable_cors` and `enable_agent` are all off).
+- 不读取请求体。提示词、文档和聊天消息都是自由文本，因此关闭了请求体扫描（`detection_scan_body=False`）。
+- 只筛查 HTTP 请求，不筛查 WebSocket 握手（`/ws`）。
+- 不使用 Redis。每个后端进程独立计数，因此 `backend_workers` 大于 1 时，实际限制最高可达 `rate_limit` 乘以工作进程数。
+- 不添加安全响应头、不处理 CORS，也不发送遥测数据（`security_headers`、`enable_cors` 和 `enable_agent` 均已关闭）。
 
-Two engine behaviours worth knowing, as of fastapi-guard 8.1.1 / guard-core 4.4.0 (later engine versions may change them): paths in the engine's default `exclude_paths` (`/docs`, `/redoc`, `/openapi.json`, `/openapi.yaml`, `/favicon.ico`, `/static`) skip the attack-pattern scan only, the rate limit and IP lists still apply to them; and an allowlisted address skips both the attack-pattern scan and the rate limit.
+在 fastapi-guard 8.1.1 / guard-core 4.4.0 中，有两项需要注意的引擎行为（后续版本可能有变化）：引擎默认 `exclude_paths` 中的路径（`/docs`、`/redoc`、`/openapi.json`、`/openapi.yaml`、`/favicon.ico`、`/static`）只跳过攻击模式扫描，仍受速率限制和 IP 列表约束；允许列表中的地址则同时跳过攻击模式扫描和速率限制。
 
-## Enable it
+## 启用请求筛查
 
-1. Install the optional guard dependencies in the environment that owns the server:
+1. 在运行服务端的环境中安装可选防护依赖：
 
    ```bash
    # Source checkout:
@@ -37,9 +37,9 @@ Two engine behaviours worth knowing, as of fastapi-guard 8.1.1 / guard-core 4.4.
    python -m pip install "deeptutor[guard]"
    ```
 
-   In Docker set `DEEPTUTOR_EXTRAS: "guard"` on the service, the same way as other extras (see [CONTAINERIZATION.md](CONTAINERIZATION.md)).
+   在 Docker 中，与其他可选依赖一样，在服务中设置 `DEEPTUTOR_EXTRAS: "guard"`（见 [CONTAINERIZATION.md](CONTAINERIZATION.md)）。
 
-2. Enable it in `data/user/settings/system.json`:
+2. 在 `data/user/settings/system.json` 中启用此功能：
 
    ```json
    {
@@ -55,37 +55,37 @@ Two engine behaviours worth knowing, as of fastapi-guard 8.1.1 / guard-core 4.4.
    }
    ```
 
-   Outside Docker the same keys can be set as process environment overrides: `DEEPTUTOR_GUARD_ENABLED`, `DEEPTUTOR_GUARD_RATE_LIMIT`, `DEEPTUTOR_GUARD_RATE_LIMIT_WINDOW`, `DEEPTUTOR_GUARD_TRUSTED_PROXIES`, `DEEPTUTOR_GUARD_EXEMPT_IPS`, `DEEPTUTOR_GUARD_WHITELIST` and `DEEPTUTOR_GUARD_BLACKLIST` (comma-separated IPs or CIDR ranges). The Docker entrypoint ignores process environment overrides, so in a container use `system.json`.
+   在 Docker 之外，也可通过进程环境变量覆盖这些配置：`DEEPTUTOR_GUARD_ENABLED`、`DEEPTUTOR_GUARD_RATE_LIMIT`、`DEEPTUTOR_GUARD_RATE_LIMIT_WINDOW`、`DEEPTUTOR_GUARD_TRUSTED_PROXIES`、`DEEPTUTOR_GUARD_EXEMPT_IPS`、`DEEPTUTOR_GUARD_WHITELIST` 和 `DEEPTUTOR_GUARD_BLACKLIST`（地址列表使用逗号分隔的 IP 或 CIDR 网段）。Docker 入口脚本会忽略进程环境变量覆盖，因此请在容器中使用 `system.json`。
 
-3. Restart the backend.
+3. 重启后端。
 
-If `enabled` is true and `fastapi-guard` is not installed, the backend refuses to start and prints how to install it. Invalid IP or CIDR entries also fail at startup.
+如果 `enabled` 为 `true`，但未安装 `fastapi-guard`，后端会拒绝启动并提示安装方法。无效的 IP 或 CIDR 条目也会导致启动失败。
 
-### Sizing the rate limit
+### 设置合适的速率限制
 
-The limit counts **every** HTTP request from one client address, including the frontend's background polling (several panels poll every 1 to 5 seconds). 300 per 60 seconds leaves room for a few open panels, whereas the 10 per 60 seconds that fastapi-guard 8.1.1 uses when nothing is configured would trip on normal use. The Next.js frontend serves its static assets itself, so those requests do not reach the backend and are not counted.
+限制会计算同一客户端地址发出的**每个** HTTP 请求，包括前端后台轮询请求（部分面板每 1 至 5 秒轮询一次）。每 60 秒 300 次的限制能容纳同时打开多个面板的情况；而 fastapi-guard 8.1.1 在没有配置时采用的每 60 秒 10 次，正常使用就可能触发。Next.js 前端自行提供静态资源，这些请求不会到达后端，因此不计入限额。
 
-## Client address and proxies
+## 客户端地址与代理
 
-The guard identifies a client by the socket peer of the request. It believes `X-Forwarded-For` only when the peer is listed in `trusted_proxies` (default: loopback only). A request from any other peer has its `X-Forwarded-For` ignored.
+防护中间件根据请求的套接字对端地址识别客户端。只有当对端列在 `trusted_proxies` 中（默认仅包含回环地址）时，才信任 `X-Forwarded-For`；其他对端发来的 `X-Forwarded-For` 都会被忽略。
 
-Uvicorn can also rewrite the peer from `X-Forwarded-For` (and from `FORWARDED_ALLOW_IPS`) before the application sees it, which would let a client choose its own identity. Every DeepTutor launch path already passes `proxy_headers=False` / `--no-proxy-headers` (`deeptutor/api/run_server.py`, `deeptutor_cli/main.py`, `deeptutor/runtime/launcher.py`, both `Dockerfile` launch lines), so the guard sees the real peer. `tests/api/test_security_guard.py` checks this through `uvicorn.Config(...).load()`.
+Uvicorn 也可以在应用收到请求前根据 `X-Forwarded-For` 和 `FORWARDED_ALLOW_IPS` 重写对端信息，这可能让客户端自行指定其身份。DeepTutor 所有启动方式均已传入 `proxy_headers=False` 或 `--no-proxy-headers`（`deeptutor/api/run_server.py`、`deeptutor_cli/main.py`、`deeptutor/runtime/launcher.py` 以及 `Dockerfile` 中的两条启动命令），因此防护中间件获取的是真实对端。`tests/api/test_security_guard.py` 通过 `uvicorn.Config(...).load()` 验证这一点。
 
-If you start the backend yourself, keep the flag:
+如果手动启动后端，请保留此参数：
 
 ```bash
 python -m uvicorn deeptutor.api.main:app --host 0.0.0.0 --port 8001 --no-proxy-headers
 ```
 
-If a reverse proxy sits in front of the backend, add its address to `trusted_proxies`; otherwise every client looks like the proxy. The guard warns when it bans a private address because of this.
+如果后端前面有反向代理，请将代理地址加入 `trusted_proxies`，否则所有客户端都会被识别为代理本身。为帮助发现这种情况，防护中间件在封禁私有地址时会发出警告。
 
-Dual-stack binds: with guard-core 4.4.0, a peer reported in IPv4-mapped form (`::ffff:a.b.c.d`, as on a dual-stack `::` bind) is not matched against IPv4 `trusted_proxies` entries, so a reverse proxy's `X-Forwarded-For` is ignored and all its clients share the proxy's bucket. The default launch paths bind `0.0.0.0` and are not affected. If you bind `::`, also list the mapped form of each proxy, for example `["10.0.0.0/8", "::ffff:10.0.0.0/104"]` (checked with guard-core 4.4.0, and covered by a test). Later guard-core versions may not need this.
+双栈监听：使用 guard-core 4.4.0 时，以 IPv4 映射格式报告的对端地址（例如监听双栈 `::` 时的 `::ffff:a.b.c.d`）不会与 `trusted_proxies` 中的 IPv4 条目匹配。这样，反向代理设置的 `X-Forwarded-For` 会被忽略，所有客户端共用该代理的限额。默认启动方式监听 `0.0.0.0`，不会受到影响。如果监听 `::`，请同时列出每个代理的映射地址形式，例如 `["10.0.0.0/8", "::ffff:10.0.0.0/104"]`（已在 guard-core 4.4.0 上验证，并有测试覆盖）。后续版本的 guard-core 可能不再需要这样配置。
 
-**Bundled frontend.** The Next.js proxy (`web/proxy.ts`) deletes `X-Forwarded-For` and the other forwarded headers from browser requests (`web/lib/backend-forward.ts`) and does not add the browser's address. Requests that reach the backend through it all arrive from the frontend's own address (loopback in the default layout), with no forwarded header. One shared limit would throttle every user together, so `exempt_ips` (default `127.0.0.1` and `::1`) exempts that address from the rate limit. Through the frontend, requests are therefore screened for attack patterns and the denylist, but not rate-limited. Per-client limits apply to requests that reach the backend directly, or through a reverse proxy that sets `X-Forwarded-For` and is listed in `trusted_proxies` (with `exempt_ips` containing loopback, a loopback request that carries `X-Forwarded-For` is limited as the forwarded client). `exempt_ips` skips the rate limit only: the denylist, bans and the attack-pattern scan still apply to listed addresses. The guard does not ban loopback addresses.
+**随附的前端。** Next.js 代理（`web/proxy.ts`）会从浏览器请求中删除 `X-Forwarded-For` 和其他转发头（`web/lib/backend-forward.ts`），也不会添加浏览器地址。经由该代理到达后端的请求均来自前端自身地址（默认部署中为回环地址），不带转发头。共享限额会让所有用户一起受到限流，因此 `exempt_ips`（默认为 `127.0.0.1` 和 `::1`）豁免了该地址的速率限制。经由前端的请求仍会进行攻击模式扫描和拒绝列表检查，但不受速率限制。按客户端计数的限制适用于直接到达后端的请求，以及通过已加入 `trusted_proxies` 且设置了 `X-Forwarded-For` 的反向代理到达后端的请求（当 `exempt_ips` 包含回环地址时，带有 `X-Forwarded-For` 的回环请求仍会按转发头中的客户端地址计入限额）。`exempt_ips` 只跳过速率限制：拒绝列表、临时封禁和攻击模式扫描仍适用于其中的地址。防护中间件不会封禁回环地址。
 
-**Allowlist with the bundled frontend.** If `whitelist` is set, frontend traffic (loopback) is refused unless loopback is listed. With the bundled frontend, add `127.0.0.1` and `::1` to `whitelist`. The allowlist and denylist then govern direct backend access only, because the frontend hides browser addresses.
+**在随附前端中使用允许列表。** 设置 `whitelist` 后，如果列表中没有回环地址，来自前端的流量（回环地址）就会被拒绝。使用随附前端时，请将 `127.0.0.1` 和 `::1` 加入 `whitelist`。由于前端不会传递浏览器地址，此时允许列表和拒绝列表只能按客户端地址管控对后端的直接访问。
 
-## Implementation and verification
+## 实现与验证
 
 - [deeptutor/api/security_guard.py](../deeptutor/api/security_guard.py)
 - [tests/api/test_security_guard.py](../tests/api/test_security_guard.py)

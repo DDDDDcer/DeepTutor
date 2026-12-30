@@ -1,30 +1,15 @@
-# Claude Code model discovery
+# Claude Code 模型发现
 
-The model Sync action for the Claude Code connected-agent backend can use the
-official Python Agent SDK to obtain the CLI's current model catalog. Install
-the optional dependency from a source checkout:
+对于已接入的 Claude Code 智能体，模型列表的「同步」功能可通过官方 Python Agent SDK 获取 CLI 当前的模型目录。要在源码检出目录中安装此可选依赖，请运行：
 
 ```bash
 python scripts/install_extras.py claude-code
 ```
 
-Use the existing Claude Code login and environment. Sync prefers the `claude`
-executable on PATH, or the SDK's bundled CLI when none is installed. The SDK
-initialization response supplies display names and resolved model IDs, which
-are stored in the existing `claude_models_cache.json`. No inference request is
-made, and account metadata from that response is not stored.
+同步沿用现有的 Claude Code 登录状态和环境。同步时优先使用 PATH 中的 `claude` 可执行文件；如果没有安装，则使用 SDK 自带的 CLI。SDK 的初始化响应会提供显示名称和解析后的模型 ID，这些信息会存入现有的 `claude_models_cache.json`。同步不会发起推理请求，也不会存储该响应中的账号元数据。
 
-The recommended/default row is omitted because the UI already offers the CLI
-default. Disabled entries and duplicate resolved IDs are skipped. Older CLIs
-that omit resolved IDs retain their returned aliases; explicit `[1m]` variants
-remain separate. Models are not limited to a hard-coded family list.
+界面已提供 CLI 默认选项，因此会省略推荐／默认的那一行。已禁用的条目会被跳过，解析后 ID 重复的条目也会被跳过。对于不返回解析后 ID 的旧版 CLI，会保留其返回的别名；显式的 `[1m]` 变体仍单独列出。模型不受硬编码的模型系列清单限制。
 
-When the SDK is missing, times out, or returns no catalog, Sync falls back to
-the existing POSIX terminal picker. If both discovery methods fail, the previous
-cache remains untouched. Alias suggestions without a synced cache do not claim
-specific version numbers. Listing a model does not verify account entitlement
-or remaining quota; Sync does not test each model by sending a prompt.
+如果 SDK 未安装、超时或未返回模型目录，同步会回退到现有的 POSIX 终端选择器。如果两种发现方式都失败，原有缓存保持不变。没有已同步缓存时，别名建议不会标注具体版本号。模型出现在列表中并不代表已确认账号有调用权限或剩余额度；同步不会逐个发送提示来测试模型。
 
-The SDK session runs in a temporary folder, with project settings, native tools,
-and implicit MCP configurations disabled. Authentication is managed by Claude
-Code; this feature does not copy credentials or add a primary-model provider.
+SDK 会话在临时目录中运行，并禁用项目设置、原生工具和隐式 MCP 配置。身份验证由 Claude Code 管理；此功能不会复制凭据，也不会添加主模型提供商。

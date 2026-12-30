@@ -1,90 +1,72 @@
-# DeepTutor developer and agent handbook
+# DeepTutor 开发者与智能体手册
 
-Start here to install, diagnose, or change DeepTutor. This handbook describes
-the **1.7.0 source tree**; use the documentation from the same tag when working
-on another release. The version authority is
-[`deeptutor/__version__.py`](../deeptutor/__version__.py). Commands below run
-from the repository root unless a page says otherwise.
+从这里开始了解如何安装、排查或修改 DeepTutor。本手册适用于 **1.7.0 源码树**；
+如果使用其他版本，请查阅与该版本标签对应的文档。版本号以
+[`deeptutor/__version__.py`](../deeptutor/__version__.py) 为准。
+除非页面另有说明，下文中的命令均在仓库根目录运行。
 
-## Choose a reading path
+## 按任务选择阅读顺序
 
-| Your task | Read in order | Completion evidence |
+| 你的任务 | 阅读顺序 | 完成标准 |
 | --- | --- | --- |
-| Install and configure the app | [Agent setup](AGENT_SETUP.md) → [Storage](DATA_STORAGE.md) | Dependencies, module readiness, actual model response, reachable app |
-| Fix an existing installation | [Setup troubleshooting](AGENT_SETUP.md#6-troubleshooting) → the relevant topic below | Original failing action works in the same instance and workspace |
-| Develop a change | [Development](DEVELOPMENT.md) → [Architecture](ARCHITECTURE.md) → [Testing](TESTING.md) | Focused regression and applicable project checks |
-| Add or complete a UI language | [Languages](I18N.md) → [Testing](TESTING.md) | Catalog parity, typecheck, locale and surface tests |
-| Add a tool or capability | [Tool and capability contracts](TOOLS_AND_CAPABILITIES.md) → [Modules](MODULES.md) | Registration, availability, execution and terminal-result tests |
-| Build a third-party extension | [Plugins](PLUGINS.md) → [Runnable Learning Echo example](examples/learning_echo/README.md) | Wheel, manifest, approval, worker and frontend checks |
-| Investigate streaming or memory | [Events and progress](EVENTS_AND_PROGRESS.md) → [Runtime design](RUNTIME_DESIGN.md) | Persistence/replay and cancellation evidence |
-| Deploy or upgrade | [Modules](MODULES.md) → [Containers](CONTAINERIZATION.md) → [Storage](DATA_STORAGE.md) | Matching versions, retained data, readiness and a representative turn |
+| 安装并配置应用 | [智能体设置](AGENT_SETUP.md) → [数据存储](DATA_STORAGE.md) | 依赖已就绪、模块可用、模型实际返回响应、应用可访问 |
+| 修复现有安装 | [设置故障排查](AGENT_SETUP.md#6-troubleshooting) → 下方对应主题 | 原先失败的操作在同一实例、同一工作区中恢复正常 |
+| 开发改动 | [开发](DEVELOPMENT.md) → [架构](ARCHITECTURE.md) → [测试](TESTING.md) | 通过针对性回归测试和适用的项目检查 |
+| 新增或补全界面语言 | [语言](I18N.md) → [测试](TESTING.md) | 核对翻译目录的键是否一致，并通过类型检查、语言环境测试及相关功能的测试 |
+| 添加工具或能力 | [工具与能力契约](TOOLS_AND_CAPABILITIES.md) → [模块](MODULES.md) | 通过注册、可用性、执行及最终结果测试 |
+| 开发第三方扩展 | [插件](PLUGINS.md) → [可运行的 Learning Echo 示例](examples/learning_echo/README.md) | 通过 Wheel 包、清单、审批、工作进程及前端检查 |
+| 排查流式传输或记忆问题 | [事件与进度](EVENTS_AND_PROGRESS.md) → [运行时设计](RUNTIME_DESIGN.md) | 验证持久化、重放和取消行为 |
+| 部署或升级 | [模块](MODULES.md) → [容器化](CONTAINERIZATION.md) → [数据存储](DATA_STORAGE.md) | 确认版本匹配、数据保留、服务就绪，并验证一个有代表性的交互轮次 |
 
-For a terminal-capable agent, read this index, [AGENTS.md](../AGENTS.md), and
-the task's guide before editing. [SKILL.md](../SKILL.md) is the compact CLI
-reference. Inspect the checkout, working-tree changes, Python environment and
-runtime home before following an example. Keep existing user data and
-credentials separate from disposable test fixtures. Diagnose a failing
-installation before deciding to reinstall it.
+如果你是能使用终端的智能体，请在编辑前阅读本索引、[AGENTS.md](../AGENTS.md)
+以及与当前任务相关的指南。[SKILL.md](../SKILL.md) 是精简的 CLI 参考。
+照着示例操作前，先检查当前检出的代码、工作树改动、Python 环境和运行时主目录。
+将现有用户数据和凭据与一次性测试数据分开。安装出现故障时，先排查原因，再决定是否重装。
 
-## Topic map
+## 主题索引
 
-### Runtime and extension development
+### 运行时与扩展开发
 
-- [CodeBuddy model availability](codebuddy-model-probe.md)
+- [CodeBuddy 模型可用性](codebuddy-model-probe.md)
 
-- [Architecture and source owners](ARCHITECTURE.md): entry points, durable
-  turns, frontend boundaries and configuration.
-- [Tools and capabilities](TOOLS_AND_CAPABILITIES.md): single-shot tools,
-  turn-owning pipelines, context gates and result envelopes.
-- [Modules](MODULES.md): distribution ownership, installation and lifecycle.
-- [Plugins](PLUGINS.md): manifests, review, workers, HTTP and static pages.
-- [Reading extensions](READING_EXTENSIONS.md): verified selection context and
-  bounded results.
-- [Events and progress](EVENTS_AND_PROGRESS.md): turn replay versus indexing
-  progress and process-local notifications.
-- [Runtime design](RUNTIME_DESIGN.md): lazy loading, isolated parsing, private
-  model history and prompt-cache observability.
-- [Claude model synchronization](CLAUDE_MODEL_SYNC.md): SDK discovery, model
-  catalogs and isolated provider sessions.
-- [Languages](I18N.md): interface versus reply languages, catalog rules and
-  every seam a new locale must pass through.
-- [Remote Hermes backend](remote-hermes-backend.md): gateway protocol and
-  Connected Agents integration.
-- [Knowledge and settings UI audit](perf/knowledge-settings-ui.md): measured
-  baseline/after, accessibility checks and payload limits for those surfaces.
-- [Reading and mastery UI audit](perf/reading-mastery-ui.md): measured
-  baseline/after, layout stability, bundle budget and accessibility checks.
-- [Chat UI audit](perf/chat-ui.md): measured baseline/after, layout stability,
-  bundle budget and accessibility checks for the chat surface.
+- [架构与源码职责](ARCHITECTURE.md)：入口、可持久化的交互轮次、前端边界和配置。
+- [工具与能力](TOOLS_AND_CAPABILITIES.md)：单次调用的工具、接管整个轮次的流水线、
+  上下文启用条件和统一的结果封装。
+- [模块](MODULES.md)：发行包职责、安装和生命周期。
+- [插件](PLUGINS.md)：清单、审核、工作进程、HTTP 和静态页面。
+- [阅读扩展](READING_EXTENSIONS.md)：经验证的选区上下文和有界结果。
+- [事件与进度](EVENTS_AND_PROGRESS.md)：区分轮次重放、索引进度和进程内通知。
+- [运行时设计](RUNTIME_DESIGN.md)：惰性加载、隔离解析、私有模型历史及提示词缓存可观测性。
+- [Claude 模型同步](CLAUDE_MODEL_SYNC.md)：通过 SDK 发现模型、模型目录和隔离的提供方会话。
+- [语言](I18N.md)：界面语言与回复语言的区别、翻译目录规则，以及新增语言环境所需的全部接入点。
+- [远程 Hermes 后端](remote-hermes-backend.md)：网关协议与已连接智能体集成。
+- [知识与设置界面审计](perf/knowledge-settings-ui.md)：这些界面改动前后的实测数据、
+  无障碍检查和载荷大小限制。
+- [阅读与掌握度界面审计](perf/reading-mastery-ui.md)：改动前后的实测数据、
+  布局稳定性、打包体积预算和无障碍检查。
+- [聊天界面审计](perf/chat-ui.md)：聊天界面改动前后的实测数据、布局稳定性、
+  打包体积预算和无障碍检查。
 
-### Storage, deployment and feature contracts
+### 存储、部署和功能契约
 
-- [Data storage](DATA_STORAGE.md) and [workspaces](workspaces.md): runtime
-  home, account/workspace scope, backups, resource assignment and migration.
-- [Server workspace picker](SERVER_WORKSPACE_PICKER.md): browsing allowed
-  server folders and selecting a workspace root.
-- [Containerization](CONTAINERIZATION.md) and [request screening](SECURITY_GUARD.md):
-  deployment configuration, OAuth callback ports and proxy boundaries.
-- [Knowledge migration](KNOWLEDGE_MIGRATION.md), [indexing recovery](INDEXING_RECOVERY.md),
-  and [source visuals](SOURCE_VISUALS.md): ingestion, publication, original
-  evidence and visual assessment.
-- [Scientific research](SCIENTIFIC_RESEARCH.md): paper tools, evidence and MCP
-  authorization.
-- [Practice](PRACTICE.md): question imports, review records and scheduling.
-- [Video learning](watching-workspace.md) and [voice](VOICE_CONFIGURATION.md):
-  Reading media migration, captions, speech adapters and verification.
-- [Answer-quality diagnosis](REASONING_SAFETY_CHECKLIST.md): reproducible
-  retrieval, citation, context and assessment failures.
+- [数据存储](DATA_STORAGE.md)与[工作区](workspaces.md)：运行时主目录、账号及工作区范围、
+  备份、资源分配和迁移。
+- [服务端工作区选择器](SERVER_WORKSPACE_PICKER.md)：浏览服务端允许访问的目录并选择工作区根目录。
+- [容器化](CONTAINERIZATION.md)与[请求筛查](SECURITY_GUARD.md)：部署配置、OAuth 回调端口和代理边界。
+- [知识迁移](KNOWLEDGE_MIGRATION.md)、[索引恢复](INDEXING_RECOVERY.md)与[原文视觉素材](SOURCE_VISUALS.md)：
+  数据导入、发布、原始证据和视觉评估。
+- [科学研究](SCIENTIFIC_RESEARCH.md)：论文工具、证据和 MCP 授权。
+- [练习](PRACTICE.md)：题目导入、复习记录和调度。
+- [视频学习](watching-workspace.md)与[语音](VOICE_CONFIGURATION.md)：阅读功能的媒体迁移、
+  字幕、语音适配器及验证。
+- [回答质量排查](REASONING_SAFETY_CHECKLIST.md)：可复现的检索、引用、上下文和评估故障。
 
-## Keeping this handbook useful
+## 手册维护原则
 
-Keep one canonical page for each contract and link to it. Each topic should
-point to its implementation owners or regression tests. Update affected
-examples when commands, routes, ownership or storage change; generated schemas
-and module manifests take precedence over prose. Record what a check proves,
-including provider/network or platform limits.
+每项契约只维护一个权威页面，其他地方链接到该页面。每个主题都应指向负责实现的代码或回归测试。
+命令、路由、职责归属或存储方式变更时，更新受影响的示例；生成的模式定义和模块清单优先于文字说明。
+注明每项检查能证明什么，并说明提供方、网络或平台方面的限制。
 
-Keep task plans, one-off test counts, screenshots, private paths, downloaded
-reference repositories and unrelated product research out of this handbook.
-Use PRs or local ignored output for execution evidence. A design proposal is
-not current behavior until its implementation can be located and verified.
+不要将任务计划、单次测试的用例数量、截图、私有路径、下载的参考仓库或不相关的产品调研写进手册。
+将执行验证的证据放在 PR 中，或保存在本地被 Git 忽略的位置。在找到并验证相应的实现之前，
+设计提案不能视为当前行为。

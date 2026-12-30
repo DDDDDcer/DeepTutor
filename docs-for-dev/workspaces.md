@@ -1,6 +1,6 @@
 # 工作区与学习数据
 
-[Handbook](README.md) · [Related guide](DATA_STORAGE.md)
+[开发手册](README.md) · [相关指南](DATA_STORAGE.md)
 
 普通对话在输入框选择或新建工作区；书籍、掌握路径、沉浸式阅读（含视频学习）在开始弹窗选择工作区。任务的资料、会话、进度、练习记录和生成文件都保存在所选工作区，未选择时使用「默认工作区」。侧栏历史与个性化学习首页汇总当前账号的各工作区记录，打开记录时进入它所属的工作区。
 
@@ -89,7 +89,7 @@ sessions = await app.list_sessions()
 
 工作区分配控制 DeepTutor 暴露和调用哪些 MCP 服务。外部服务自身的文件、数据库和远程账号权限仍由该服务配置决定；分配不会自动改变其进程、根目录或远程授权。
 
-## Implementation and verification
+## 实现与验证
 
 - [deeptutor/services/workspace/](../deeptutor/services/workspace/)
 - [deeptutor/services/partners/workspace_binding.py](../deeptutor/services/partners/workspace_binding.py)
